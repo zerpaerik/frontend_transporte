@@ -126,6 +126,12 @@ export function FacturaPreview({
             {data.referencia ? <Row k="Orden / referencia" v={data.referencia} /> : null}
             {data.guia ? <Row k="Guía remitente" v={data.guia} /> : null}
             {data.guiaTransportista ? <Row k="Guía transportista" v={data.guiaTransportista} /> : null}
+            {data.valorReferencial ? (
+              <Row
+                k="Valor referencial"
+                v={<>{soles(data.valorReferencial)}{mon === "USD" && tc ? <span className="font-normal text-slate-500"> (≈ {dinero(vrEnMoneda, "USD")})</span> : null}{data.ubigeoOrigen || data.ubigeoDestino ? <span className="font-normal text-slate-500"> · ubigeo {data.ubigeoOrigen || "—"} a {data.ubigeoDestino || "—"}</span> : null}</>}
+              />
+            ) : null}
           </div>
 
           {/* Líneas: detalle de precio unitario e IGV por línea */}
@@ -174,7 +180,7 @@ export function FacturaPreview({
                 </div>
               ) : null}
               {hayDetr ? (
-                <p><span className="font-semibold text-slate-600">Detracción (transporte {emisor?.codDetraccion || "027"}):</span> {porc}% · cuenta {cta || "—"} (Banco de la Nación){estimada ? " · estimada, se confirma al emitir" : ""}</p>
+                <p><span className="font-semibold text-slate-600">Detracción (transporte {emisor?.codDetraccion || "027"}):</span> {porc}% · cuenta {cta || "—"} (Banco de la Nación){vrEnMoneda > total ? " · calculada sobre el valor referencial (es mayor que el total)" : ""}{estimada ? " · estimada, se confirma al emitir" : ""}</p>
               ) : null}
               {cuentas.length ? (
                 <div>

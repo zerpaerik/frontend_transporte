@@ -193,7 +193,7 @@ export interface Factura {
   fechaPago?: string | null;
   notaPago?: string;
   montoCobrado?: number; // lo que entró a la cuenta (moneda del comprobante); 0 = sin dato
-  comprobantesPago?: { id: string; nombre: string; mime: string; createdAt: string }[];
+  comprobantesPago?: { id: string; nombre: string; mime: string; tipo?: "pago" | "documento"; createdAt: string }[]; // constancias de pago y documentos para el cobro
   abonos?: { id: string; fecha: string; monto: number; nota: string }[]; // pagos recibidos (completo o a cuenta)
   detraccionLote?: string; // lote del archivo de pago masivo de detracciones en que se incluyó
   // Detracción: quién la deposita y la constancia del depósito (en soles)

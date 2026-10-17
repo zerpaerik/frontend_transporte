@@ -112,7 +112,8 @@ export default function CobranzasPage() {
           } as Column<Factura>,
         ]
       : []),
-    { key: "comp", header: "Comprob.", align: "center", render: (f) => (f.comprobantesPago?.length ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600"><Paperclip size={13} /> {f.comprobantesPago.length}</span> : <span className="text-slate-300">—</span>) },
+    { key: "docs", header: "Docs.", align: "center", value: (f) => adjuntosDe(f, "documento").length, render: (f) => (adjuntosDe(f, "documento").length ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-steel-700" title="Documentos para el cobro"><FileText size={13} /> {adjuntosDe(f, "documento").length}</span> : <span className="text-slate-300">—</span>) },
+    { key: "comp", header: "Comprob.", align: "center", render: (f) => (adjuntosDe(f, "pago").length ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600" title="Comprobantes de pago"><Paperclip size={13} /> {adjuntosDe(f, "pago").length}</span> : <span className="text-slate-300">—</span>) },
   ];
   const filters: Filter<Factura>[] = [
     { key: "cliente", label: "Cliente", value: (f) => f.cliente },
@@ -127,7 +128,7 @@ export default function CobranzasPage() {
 
   return (
     <div>
-      <PageHeader modulo="09" title="Cobranzas" subtitle="Control de las facturas emitidas: qué falta cobrar, qué está vencido y los comprobantes de pago recibidos." />
+      <PageHeader modulo="09" title="Cobranzas" subtitle="Control de las facturas emitidas: qué falta cobrar, qué está vencido, los documentos que pide el cliente y los comprobantes de pago recibidos." />
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Por cobrar (neto)" value={dinero(suma(pendientes, "PEN"), "PEN")} icon={Wallet} tone="blue" hint={montoHint(pendientes) || `${pendientes.length} factura(s)${aCuenta.length ? ` · ${aCuenta.length} con pagos a cuenta` : ""}`} />
@@ -170,6 +171,9 @@ function Dato({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 const ACEPTA = "image/jpeg,image/png,image/webp,application/pdf";
+// Documentos que pide el cliente para pagar (guías firmadas, conformidad…): también Word y Excel.
+const ACEPTA_DOC = ACEPTA + ",application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const adjuntosDe = (f: Factura, tipo: "pago" | "documento") => (f.comprobantesPago || []).filter((c) => (c.tipo || "pago") === tipo);
 
 function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: NotasPorFactura; onClose: () => void; onChanged: () => Promise<void> | void }) {
   const [fechaPago, setFechaPago] = useState(hoyPeru());
@@ -217,18 +221,50 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
   const quitarAbono = (aid: string) => { if (confirm("¿Quitar este pago? La factura vuelve a quedar por cobrar con el saldo que corresponda.")) correr("abono" + aid, () => apiCobranzas.quitarAbono(f.id, aid)); };
   const marcarPendiente = () => { if (confirm("¿Volver a marcar esta factura como pendiente de pago?")) correr("pago", () => apiCobranzas.pago(f.id, { pagada: false })); };
 
-  async function subir(files: FileList | null) {
+  async function subir(files: FileList | null, tipo: "pago" | "documento") {
     if (!files?.length) return;
-    await correr("subir", async () => {
+    const acepta = (tipo === "documento" ? ACEPTA_DOC : ACEPTA).split(",");
+    await correr("subir-" + tipo, async () => {
       for (const file of Array.from(files)) {
-        if (!ACEPTA.split(",").includes(file.type)) throw new Error(`"${file.name}" no es JPG, PNG o PDF.`);
+        if (!acepta.includes(file.type)) throw new Error(`"${file.name}" no es ${tipo === "documento" ? "JPG, PNG, PDF, Word o Excel" : "JPG, PNG o PDF"}.`);
         if (file.size > 10 * 1024 * 1024) throw new Error(`"${file.name}" supera 10 MB.`);
-        await apiCobranzas.subir(f.id, { base64: await fileToBase64(file), nombre: file.name, mime: file.type });
+        await apiCobranzas.subir(f.id, { base64: await fileToBase64(file), nombre: file.name, mime: file.type, tipo });
       }
     });
   }
   const bajar = (cid: string) => correr("bajar" + cid, async () => { const r = await apiCobranzas.descargar(f.id, cid); downloadBase64(r.nombre, r.mime, r.base64); });
-  const quitar = (cid: string, nombre: string) => { if (confirm(`¿Quitar el comprobante "${nombre}"?`)) correr("quitar" + cid, () => apiCobranzas.quitar(f.id, cid)); };
+  const quitar = (cid: string, nombre: string) => { if (confirm(`¿Quitar el archivo "${nombre}"?`)) correr("quitar" + cid, () => apiCobranzas.quitar(f.id, cid)); };
+
+  // Lista de adjuntos de un tipo, con su botón de subida.
+  const seccionAdjuntos = (tipo: "pago" | "documento", titulo: string, boton: string, vacio: string) => {
+    const lista = adjuntosDe(f, tipo);
+    return (
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{titulo}</span>
+          <label className={`${btn} cursor-pointer border border-slate-300 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-600 ${busy ? "pointer-events-none opacity-50" : ""}`}>
+            <Upload size={14} /> {busy === "subir-" + tipo ? "Subiendo…" : boton}
+            <input type="file" accept={tipo === "documento" ? ACEPTA_DOC : ACEPTA} multiple className="hidden" onChange={(e) => { subir(e.target.files, tipo); e.target.value = ""; }} />
+          </label>
+        </div>
+        {lista.length ? (
+          <div className="space-y-1.5">
+            {lista.map((c) => (
+              <div key={c.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                {c.mime.startsWith("image/") ? <ImageIcon size={15} className="shrink-0 text-steel-600" /> : <FileText size={15} className={`shrink-0 ${c.mime === "application/pdf" ? "text-rose-500" : "text-steel-600"}`} />}
+                <span className="min-w-0 flex-1 truncate text-slate-700" title={c.nombre}>{c.nombre}</span>
+                <span className="shrink-0 text-xs text-slate-400">{fecha(c.createdAt)}</span>
+                <button disabled={!!busy} onClick={() => bajar(c.id)} title="Descargar" className="rounded p-1 text-slate-400 hover:text-brand-600"><FileDown size={15} /></button>
+                <button disabled={!!busy} onClick={() => quitar(c.id, c.nombre)} title="Quitar" className="rounded p-1 text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg bg-slate-50 px-3 py-3 text-center text-xs text-slate-400">{vacio}</p>
+        )}
+      </div>
+    );
+  };
 
   const btn = "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50";
   const inp = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
@@ -357,30 +393,10 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
             </div>
           ) : null}
 
-          {/* Comprobantes de pago */}
-          <div className="mt-4 mb-2">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Comprobantes de pago</span>
-              <label className={`${btn} cursor-pointer border border-slate-300 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-600 ${busy ? "pointer-events-none opacity-50" : ""}`}>
-                <Upload size={14} /> {busy === "subir" ? "Subiendo…" : "Subir JPG / PDF"}
-                <input type="file" accept={ACEPTA} multiple className="hidden" onChange={(e) => { subir(e.target.files); e.target.value = ""; }} />
-              </label>
-            </div>
-            {f.comprobantesPago?.length ? (
-              <div className="space-y-1.5">
-                {f.comprobantesPago.map((c) => (
-                  <div key={c.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                    {c.mime === "application/pdf" ? <FileText size={15} className="shrink-0 text-rose-500" /> : <ImageIcon size={15} className="shrink-0 text-steel-600" />}
-                    <span className="min-w-0 flex-1 truncate text-slate-700" title={c.nombre}>{c.nombre}</span>
-                    <span className="shrink-0 text-xs text-slate-400">{fecha(c.createdAt)}</span>
-                    <button disabled={!!busy} onClick={() => bajar(c.id)} title="Descargar" className="rounded p-1 text-slate-400 hover:text-brand-600"><FileDown size={15} /></button>
-                    <button disabled={!!busy} onClick={() => quitar(c.id, c.nombre)} title="Quitar" className="rounded p-1 text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-slate-50 px-3 py-3 text-center text-xs text-slate-400">Aún no hay comprobantes. Sube la captura del depósito/transferencia (JPG, PNG) o el PDF.</p>
-            )}
+          {/* Documentos que pide el cliente para pagar y constancias de pago */}
+          {seccionAdjuntos("documento", "Documentos para el cobro", "Subir documento", "Guías de remisión firmadas, conformidad del servicio u otros documentos que pide el cliente para pagar (PDF, JPG, Word o Excel).")}
+          <div className="mb-2">
+            {seccionAdjuntos("pago", "Comprobantes de pago", "Subir JPG / PDF", "Aún no hay comprobantes. Sube la captura del depósito/transferencia (JPG, PNG) o el PDF.")}
           </div>
         </div>
       </div>
