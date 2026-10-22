@@ -80,3 +80,7 @@ export function ordenComprobantes<T extends { serie: string; correlativo?: strin
     return (b.correlativo || "").localeCompare(a.correlativo || "") || a.serie.localeCompare(b.serie);
   });
 }
+
+// Punto de devolución que el cliente aún no indica (se completa después al editar el viaje).
+export const DEVOLUCION_POR_CONFIRMAR = "POR CONFIRMAR";
+export const devolucionPendiente = (v?: string) => !v || v.trim().toUpperCase() === DEVOLUCION_POR_CONFIRMAR;

@@ -7,7 +7,7 @@ import { PageHeader, StatCard, Card } from "@/components/ui";
 import { AccionesCompensacion, saldada } from "@/components/CompensacionAcciones";
 import { useData } from "@/lib/store";
 import { apiDevoluciones, apiLugares, fileToBase64, downloadBase64, type Devolucion, type LugarGuardado, type CompensacionesResp } from "@/lib/api";
-import { fecha, diasRestantes, soles } from "@/lib/format";
+import { fecha, diasRestantes, soles, devolucionPendiente } from "@/lib/format";
 
 const ESTADOS = ["Pendiente", "En proceso", "Devuelto"] as const;
 type Estado = (typeof ESTADOS)[number];
@@ -41,7 +41,8 @@ function DevolucionCard({ d, lugares, conductores, onSaved }: { d: Devolucion; l
   const [msg, setMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const punto = d.devolucion || d.destino || "—";
+  // El punto de devolución es el que indicó el cliente; si aún no lo indica no se reemplaza por el destino.
+  const punto = devolucionPendiente(d.devolucion) ? null : d.devolucion;
   const alerta = citaAlerta(d);
   // La tarjeta queda en solo lectura una vez devuelto (se reabre con "Reabrir").
   const locked = d.estadoDevolucion === "Devuelto";
@@ -114,7 +115,7 @@ function DevolucionCard({ d, lugares, conductores, onSaved }: { d: Devolucion; l
         <div><div className="text-[11px] uppercase tracking-wide text-slate-400">Tracto / Carreta</div><div className="text-sm font-medium text-slate-800">{d.placaTracto || "—"}{d.carreta ? ` · ${d.carreta}` : ""}</div></div>
         <div><div className="text-[11px] uppercase tracking-wide text-slate-400">Conductor</div><div className="text-sm font-medium text-slate-800">{d.conductor || "—"}</div></div>
         <div><div className="text-[11px] uppercase tracking-wide text-slate-400">Cliente</div><div className="truncate text-sm font-medium text-slate-800" title={d.cliente}>{d.cliente || "—"}</div></div>
-        <div><div className="text-[11px] uppercase tracking-wide text-slate-400">Punto de devolución</div><div className="text-sm font-medium text-slate-800">{punto}</div></div>
+        <div><div className="text-[11px] uppercase tracking-wide text-slate-400">Punto de devolución</div><div className="text-sm font-medium text-slate-800">{punto ?? <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">Por confirmar</span>}</div></div>
       </div>
 
       {/* Estado en grande */}

@@ -12,7 +12,7 @@ import { GuiaModal } from "@/components/GuiaModal";
 import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { apiTipos, apiClientes, apiPuertos, apiComisiones } from "@/lib/api";
-import { fecha, diasRestantes, soles, dinero } from "@/lib/format";
+import { fecha, diasRestantes, soles, dinero, DEVOLUCION_POR_CONFIRMAR, devolucionPendiente } from "@/lib/format";
 import type { EstadoViaje, Viaje } from "@/lib/types";
 
 // Opción del select de carreta para escribir una placa alquilada (fuera de la flota).
@@ -70,7 +70,7 @@ const columns: Column<Viaje>[] = [
     const t = [v.fechaCliente ? fecha(v.fechaCliente) : "", v.horaCliente || ""].filter(Boolean).join(" · ");
     return t ? <span className="whitespace-nowrap">{t}</span> : dash;
   } },
-  { key: "devolucion", header: "Devolución", render: (v) => v.devolucion ? <span className="block max-w-[150px] truncate" title={v.devolucion}>{v.devolucion}</span> : dash },
+  { key: "devolucion", header: "Devolución", render: (v) => !v.devolucion ? dash : devolucionPendiente(v.devolucion) ? <Badge tone="amber">Por confirmar</Badge> : <span className="block max-w-[150px] truncate" title={v.devolucion}>{v.devolucion}</span> },
   { key: "ubicacion", header: "Ubicación", render: (v) => v.ubicacion ? <span className="block max-w-[170px] truncate" title={v.ubicacion}>{v.ubicacion}</span> : dash },
   { key: "fechaLimite", header: "F. límite", sortable: true, value: (v) => v.fechaLimite || "", render: (v) => v.fechaLimite ? <span className="tabular whitespace-nowrap">{fecha(v.fechaLimite)}</span> : dash },
   { key: "memo", header: "MEMO", sortable: true, value: (v) => v.memo || "", render: (v) => {
@@ -213,7 +213,7 @@ export default function OperacionesPage() {
       { name: "destino", label: "Destino (distrito)", type: "select", options: opt(distritoOpts, g("destino")), default: g("destino") },
       suelta
         ? { name: "devolucion", label: "Punto de devolución (texto libre)", type: "text", placeholder: "Escribe el punto de devolución", default: g("devolucion") }
-        : { name: "devolucion", label: expo ? "Puerto de ingreso" : "Punto de devolución", type: "select", options: opt(puertoOpts, g("devolucion")), default: g("devolucion") },
+        : { name: "devolucion", label: expo ? "Puerto de ingreso" : "Punto de devolución", type: "select", options: opt(["", DEVOLUCION_POR_CONFIRMAR, ...puertos], g("devolucion")), default: g("devolucion") },
       { name: "ubicacion", label: "Ubicación", type: "text", full: true, placeholder: "Dirección / link de Maps de la entrega", default: g("ubicacion") },
       { name: "observacion", label: "Observación", type: "text", full: true, placeholder: "Notas del viaje (opcional)", default: g("observacion") },
       { name: "fechaLimite", label: "Fecha límite devolución (opcional)", type: "date", default: g("fechaLimite") },

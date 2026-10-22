@@ -6,7 +6,7 @@ import { PageHeader, StatCard, Badge, Card } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
 import { FormModal, type Field, type FormValues } from "@/components/FormModal";
 import { apiAgenda, apiClientes, apiPuertos, apiComisiones, type Agenda } from "@/lib/api";
-import { fecha } from "@/lib/format";
+import { fecha, DEVOLUCION_POR_CONFIRMAR } from "@/lib/format";
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -72,7 +72,7 @@ export default function AgendaPage() {
     { name: "cliente", label: "Cliente (opcional)", type: "combo", options: ["POR ASIGNAR", ...clientes], placeholder: "Buscar cliente… o dejar POR ASIGNAR", default: a?.cliente },
     { name: "origen", label: "Origen — desde dónde sale la carga", type: "select", options: ["", ...puertos], default: a?.origen },
     { name: "destino", label: "Destino (distrito)", type: "select", options: ["", ...distritos], default: a?.destino },
-    { name: "devolucion", label: "Punto de devolución", type: "select", options: ["", ...puertos], default: a?.devolucion },
+    { name: "devolucion", label: "Punto de devolución", type: "select", options: ["", DEVOLUCION_POR_CONFIRMAR, ...puertos, ...(a?.devolucion && a.devolucion !== DEVOLUCION_POR_CONFIRMAR && !puertos.includes(a.devolucion) ? [a.devolucion] : [])], default: a?.devolucion },
     { name: "tipoCarga", label: "Tipo de carga", type: "select", options: ["GENERAL", "IMO", "REEFER"], default: a?.tipoCarga },
     // Plataforma se pide por tamaño (20' / 40'). Si un agendado anterior trae un valor que ya no
     // está en la lista (p. ej. "Plataforma"), se conserva como opción para no perderlo al editar.
