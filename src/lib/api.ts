@@ -261,12 +261,21 @@ export interface EmisorRespuesta {
   correlativos: CorrelativoTipo[];
   ambiente: "demo" | "prod";
   esProd: boolean;
-  integracionConfigurada: boolean; // hay URL base + token para el ambiente actual
+  integracionConfigurada: boolean; // hay URL base + token de ESTA empresa para el ambiente actual
+  // Token de producción de MiFact de la empresa (nunca viene el token, solo su estado).
+  // origen: "emisor" = cargado en esta pantalla · "servidor" = variable de entorno · "" = falta.
+  token: { cargado: boolean; origen: "emisor" | "servidor" | ""; final: string };
 }
+export interface PruebaToken { sedeId: string; nombre: string; ruc: string; ok: boolean | null; mensaje: string }
 export const apiEmisor = {
   get: () => api.get<EmisorRespuesta>("/emisor"),
   update: (b: Partial<Omit<EmisorConfig, "id" | "sedeId">>) => api.patch<EmisorRespuesta>("/emisor", b),
   setCorrelativo: (tipoDoc: string, desde: number) => api.patch<EmisorRespuesta>("/emisor/correlativo", { tipoDoc, desde }),
+  // Token de MiFact de la empresa en sesión: se verifica con MiFact antes de guardarlo.
+  setToken: (token: string) => api.patch<EmisorRespuesta & { verificacion: { ok: boolean | null; mensaje: string } }>("/emisor/token", { token }),
+  quitarToken: () => api.del<EmisorRespuesta>("/emisor/token"),
+  // Sin token: prueba el de la empresa. Con token: dice a qué empresa pertenece.
+  probarToken: (token?: string) => api.post<{ resultados: PruebaToken[] }>("/emisor/token/probar", token ? { token } : {}),
 };
 
 // --- Cuentas bancarias de la sede (salen en los comprobantes para el pago del cliente) ---
