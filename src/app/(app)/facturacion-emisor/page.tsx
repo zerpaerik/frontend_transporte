@@ -5,6 +5,7 @@ import { Building2, Save, ShieldCheck, TriangleAlert, CheckCircle2, KeyRound, Se
 import { PageHeader, Card, Badge } from "@/components/ui";
 import { apiEmisor, type EmisorConfig, type EmisorRespuesta, type CorrelativoTipo, type PruebaToken } from "@/lib/api";
 import { UbigeoSelect } from "@/components/UbigeoSelect";
+import { useAuth } from "@/lib/auth";
 
 type Form = Omit<EmisorConfig, "id" | "sedeId">;
 
@@ -29,6 +30,8 @@ function Campo({ label, hint, children }: { label: string; hint?: string; childr
 const inputCls = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 
 export default function EmisorPage() {
+  const { user } = useAuth();
+  const sede = user?.sede;
   const [meta, setMeta] = useState<{ ambiente: "demo" | "prod"; esProd: boolean; integracionConfigurada: boolean } | null>(null);
   const [correlativos, setCorrelativos] = useState<CorrelativoTipo[]>([]);
   const [token, setTokenInfo] = useState<EmisorRespuesta["token"] | null>(null);
@@ -81,6 +84,16 @@ export default function EmisorPage() {
     <div>
       <PageHeader modulo="09" title="Datos del emisor — facturación electrónica"
         subtitle="Información de la empresa que emite los comprobantes ante SUNAT (vía MiFact). Cada empresa tiene su propio token de MiFact; el ambiente (demo/prod) lo define el servidor." />
+
+      {/* Empresa que se está editando (la de la sesión) */}
+      {sede ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+          Editando los datos de: <b className="text-slate-800">{sede.nombre}</b>{sede.ruc ? <span className="text-slate-400">(RUC {sede.ruc})</span> : null}
+          {sede.ruc && f.ruc.trim() && f.ruc.trim() !== sede.ruc ? (
+            <Badge tone="red">El RUC del formulario ({f.ruc.trim()}) no es el de esta empresa</Badge>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Banner de ambiente */}
       <div className={`mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${esProd ? "border-rose-200 bg-rose-50" : "border-emerald-200 bg-emerald-50"}`}>

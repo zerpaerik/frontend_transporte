@@ -35,7 +35,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="lg:pl-64">
         <Topbar onMenu={() => setSidebarOpen(true)} />
-        <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+        {/* key = empresa en sesión: al cambiar de empresa la página se vuelve a montar y recarga sus
+            datos. Sin esto seguía mostrando los de la empresa anterior y, al guardar, los escribía
+            en la nueva (así se pisaron los Datos del emisor de una empresa con los de otra). */}
+        <main key={user.sede?.id ?? ""} className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
   );
