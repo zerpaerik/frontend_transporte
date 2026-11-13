@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Save, ShieldCheck, TriangleAlert, CheckCircle2, KeyRound, SearchCheck, Trash2 } from "lucide-react";
+import { Building2, Save, ShieldCheck, TriangleAlert, CheckCircle2, KeyRound, SearchCheck, Trash2, Link2 } from "lucide-react";
 import { PageHeader, Card, Badge } from "@/components/ui";
 import { apiEmisor, type EmisorConfig, type EmisorRespuesta, type CorrelativoTipo, type PruebaToken } from "@/lib/api";
 import { UbigeoSelect } from "@/components/UbigeoSelect";
@@ -35,6 +35,7 @@ export default function EmisorPage() {
   const [meta, setMeta] = useState<{ ambiente: "demo" | "prod"; esProd: boolean; integracionConfigurada: boolean } | null>(null);
   const [correlativos, setCorrelativos] = useState<CorrelativoTipo[]>([]);
   const [token, setTokenInfo] = useState<EmisorRespuesta["token"] | null>(null);
+  const [servicio, setServicio] = useState<NonNullable<EmisorRespuesta["servicio"]>>({ url: "", origen: "" });
   const [f, setF] = useState<Form>(VACIO);
   const [cargando, setCargando] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -50,6 +51,7 @@ export default function EmisorPage() {
     setMeta({ ambiente: r.ambiente, esProd: r.esProd, integracionConfigurada: r.integracionConfigurada });
     setCorrelativos(r.correlativos || []);
     setTokenInfo(r.token ?? null);
+    setServicio(r.servicio ?? { url: "", origen: "" });
   }
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export default function EmisorPage() {
   return (
     <div>
       <PageHeader modulo="09" title="Datos del emisor — facturación electrónica"
-        subtitle="Información de la empresa que emite los comprobantes ante SUNAT (vía MiFact). Cada empresa tiene su propio token de MiFact; el ambiente (demo/prod) lo define el servidor." />
+        subtitle="Información de la empresa que emite los comprobantes ante SUNAT (vía MiFact). Cada empresa tiene su propia URL y token de MiFact; el ambiente (demo/prod) lo define el servidor." />
 
       {/* Empresa que se está editando (la de la sesión) */}
       {sede ? (
@@ -103,7 +105,7 @@ export default function EmisorPage() {
             Ambiente: {cargando ? "…" : (esProd ? "PRODUCCIÓN — se envía real a SUNAT" : "DEMO — nada se envía a SUNAT")}
           </span>
           <span className="ml-2 text-slate-500">
-            {meta?.integracionConfigurada ? "Integración configurada para esta empresa (URL + token)." : esProd ? "Falta el token de MiFact de esta empresa (cárgalo abajo)." : "Falta cargar la URL base o el token demo en el servidor."}
+            {meta?.integracionConfigurada ? "Integración configurada para esta empresa (URL + token)." : esProd ? "Falta la URL o el token de MiFact de esta empresa (cárgalos abajo)." : "Falta cargar la URL base o el token demo en el servidor."}
           </span>
         </div>
         <span className="ml-auto"><Badge tone={esProd ? "red" : "green"}>{cargando ? "…" : (esProd ? "PROD" : "DEMO")}</Badge></span>
@@ -160,13 +162,14 @@ export default function EmisorPage() {
               <span className="mt-0.5 block text-xs text-slate-500">Con esto activado y la integración configurada, la Facturación podrá emitir comprobantes a SUNAT (en el ambiente actual).</span>
             </span>
           </label>
-          <p className="mt-3 text-xs text-slate-400">El <b>ambiente</b> (demo/prod) lo define el servidor. El <b>token</b> de esta empresa se carga en &quot;Conexión con MiFact&quot;.</p>
+          <p className="mt-3 text-xs text-slate-400">El <b>ambiente</b> (demo/prod) lo define el servidor. La <b>URL</b> y el <b>token</b> de esta empresa se cargan en &quot;Conexión con MiFact&quot;.</p>
         </Card>
       </div>
 
-      {token ? <div className="mt-5"><TokenMifact info={token} ruc={f.ruc} esProd={!!esProd} onCambio={(r) => {
-        // Solo el estado del token: no pisa cambios sin guardar del formulario.
+      {token ? <div className="mt-5"><TokenMifact info={token} servicio={servicio} ruc={f.ruc} esProd={!!esProd} onCambio={(r) => {
+        // Solo el estado de la URL y el token: no pisa cambios sin guardar del formulario.
         setTokenInfo(r.token ?? null);
+        setServicio(r.servicio ?? { url: "", origen: "" });
         setMeta({ ambiente: r.ambiente, esProd: r.esProd, integracionConfigurada: r.integracionConfigurada });
       }} /></div> : null}
 
@@ -183,11 +186,14 @@ export default function EmisorPage() {
   );
 }
 
-// Token de PRODUCCIÓN de MiFact de esta empresa. Se escribe, se verifica con MiFact al guardarlo y
-// nunca se vuelve a mostrar (solo sus últimos 4 caracteres). También permite averiguar a qué
-// empresa pertenece un token (lo prueba contra el RUC de cada una, sin emitir nada).
-function TokenMifact({ info, ruc, esProd, onCambio }: { info: EmisorRespuesta["token"]; ruc: string; esProd: boolean; onCambio: (r: EmisorRespuesta) => void }) {
+// Conexión de PRODUCCIÓN con MiFact de esta empresa: 1) la URL del servicio (MiFact asigna una por
+// RUC; vacía = la del servidor) y 2) el token. El token se verifica con MiFact al guardarlo y nunca
+// se vuelve a mostrar (solo sus últimos 4 caracteres). También permite averiguar a qué empresa
+// pertenece un token (lo prueba contra el RUC de cada una, en su URL, sin emitir nada).
+function TokenMifact({ info, servicio, ruc, esProd, onCambio }: { info: EmisorRespuesta["token"]; servicio: NonNullable<EmisorRespuesta["servicio"]>; ruc: string; esProd: boolean; onCambio: (r: EmisorRespuesta) => void }) {
   const [nuevo, setNuevo] = useState("");
+  const [url, setUrl] = useState("");
+  const urlLimpia = url.trim();
   const [busy, setBusy] = useState("");
   const [aviso, setAviso] = useState<{ tono: "ok" | "error" | "info"; texto: string } | null>(null);
   const [resultados, setResultados] = useState<PruebaToken[] | null>(null);
@@ -210,6 +216,17 @@ function TokenMifact({ info, ruc, esProd, onCambio }: { info: EmisorRespuesta["t
     if (!confirm("¿Quitar el token de MiFact de esta empresa? No podrá emitir en producción hasta cargar otro.")) return;
     void correr("quitar", async () => { onCambio(await apiEmisor.quitarToken()); setResultados(null); setAviso({ tono: "info", texto: "Token quitado." }); });
   };
+  const guardarUrl = () => correr("url", async () => {
+    const r = await apiEmisor.setUrl(urlLimpia);
+    onCambio(r); setUrl(""); setResultados(null);
+    setAviso(r.verificacion.ok
+      ? { tono: "ok", texto: "URL guardada: el token actual de esta empresa funciona en ella." }
+      : { tono: r.verificacion.ok === false ? "error" : "info", texto: r.verificacion.mensaje });
+  });
+  const quitarUrl = () => {
+    if (!confirm("¿Volver a la URL por defecto del servidor para esta empresa?")) return;
+    void correr("quitarUrl", async () => { onCambio(await apiEmisor.quitarUrl()); setResultados(null); setAviso({ tono: "info", texto: "Se usará la URL por defecto del servidor." }); });
+  };
   const probarActual = () => correr("probar", async () => setResultados((await apiEmisor.probarToken()).resultados));
   const identificar = () => correr("identificar", async () => setResultados((await apiEmisor.probarToken(limpio)).resultados));
 
@@ -220,12 +237,38 @@ function TokenMifact({ info, ruc, esProd, onCambio }: { info: EmisorRespuesta["t
 
   return (
     <Card className="p-5">
-      <h3 className="mb-1 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500"><KeyRound size={16} /> Conexión con MiFact (token de esta empresa)</h3>
+      <h3 className="mb-1 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500"><KeyRound size={16} /> Conexión con MiFact (URL y token de esta empresa)</h3>
       <p className="mb-4 text-xs text-slate-400">
-        Cada RUC tiene su propio token de producción, que entrega MiFact. Al guardarlo se verifica que corresponda al RUC {ruc || "de esta empresa"}; después no se vuelve a mostrar.
-        {esProd ? "" : " En DEMO se emite con el token demo; este token se usa cuando el servidor pase a producción."} Las pruebas solo consultan MiFact, no emiten nada.
+        Cada RUC tiene su propia URL del servicio y su propio token de producción, que entrega MiFact. Primero guarda la URL y después el token: al guardarlo se verifica que corresponda al RUC {ruc || "de esta empresa"}; después no se vuelve a mostrar.
+        {esProd ? "" : " En DEMO se emite con la URL y el token demo; estos se usan cuando el servidor pase a producción."} Las pruebas solo consultan MiFact, no emiten nada.
       </p>
+
+      {/* 1. URL del servicio */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold text-slate-600">1. URL del servicio:</span>
+        {servicio.url ? <code className="break-all rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{servicio.url}</code> : null}
+        {servicio.origen === "emisor" ? <Badge tone="green">Propia de esta empresa</Badge>
+          : servicio.origen === "servidor" ? <Badge tone="gray">Por defecto del servidor</Badge>
+          : <Badge tone="red">Sin URL de producción</Badge>}
+        {servicio.origen === "emisor" ? (
+          <button className={`${btn} hover:text-rose-600`} disabled={!!busy} onClick={quitarUrl}><Trash2 size={15} /> {busy === "quitarUrl" ? "…" : "Usar la del servidor"}</button>
+        ) : null}
+      </div>
+      <div className="mb-5 flex flex-wrap items-end gap-2">
+        <div className="min-w-[260px] flex-1">
+          <Campo label={servicio.origen === "emisor" ? "Cambiar URL" : "URL que MiFact dio para este RUC"} hint="Solo si MiFact te dio una distinta, p. ej. https://mifact.net.pe/mifactapi48/invoiceService.svc/ (se comprueba antes de guardar).">
+            <input type="url" autoComplete="off" spellCheck={false} className={inputCls} value={url} onChange={(e) => { setUrl(e.target.value); setAviso(null); }} placeholder="https://mifact.net.pe/…/invoiceService.svc/" />
+          </Campo>
+        </div>
+        <button disabled={!urlLimpia || !!busy} onClick={guardarUrl}
+          className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50">
+          <Link2 size={15} /> {busy === "url" ? "Comprobando…" : "Guardar URL"}
+        </button>
+      </div>
+
+      {/* 2. Token */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-slate-600">2. Token:</span>
         {estado}
         {info.cargado ? (
           <button className={btn} disabled={!!busy} onClick={probarActual}><SearchCheck size={15} /> {busy === "probar" ? "Probando…" : "Probar token actual"}</button>

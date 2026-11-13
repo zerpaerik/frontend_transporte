@@ -265,6 +265,9 @@ export interface EmisorRespuesta {
   // Token de producción de MiFact de la empresa (nunca viene el token, solo su estado).
   // origen: "emisor" = cargado en esta pantalla · "servidor" = variable de entorno · "" = falta.
   token: { cargado: boolean; origen: "emisor" | "servidor" | ""; final: string };
+  // URL de PRODUCCIÓN del servicio de MiFact de la empresa (MiFact asigna una por RUC).
+  // origen: "emisor" = cargada en esta pantalla · "servidor" = la por defecto del servidor · "" = falta.
+  servicio?: { url: string; origen: "emisor" | "servidor" | "" };
 }
 export interface PruebaToken { sedeId: string; nombre: string; ruc: string; ok: boolean | null; mensaje: string }
 export const apiEmisor = {
@@ -274,6 +277,9 @@ export const apiEmisor = {
   // Token de MiFact de la empresa en sesión: se verifica con MiFact antes de guardarlo.
   setToken: (token: string) => api.patch<EmisorRespuesta & { verificacion: { ok: boolean | null; mensaje: string } }>("/emisor/token", { token }),
   quitarToken: () => api.del<EmisorRespuesta>("/emisor/token"),
+  // URL de producción del servicio de MiFact de la empresa: se comprueba con MiFact antes de guardarla.
+  setUrl: (url: string) => api.patch<EmisorRespuesta & { verificacion: { ok: boolean | null; mensaje: string } }>("/emisor/url", { url }),
+  quitarUrl: () => api.del<EmisorRespuesta>("/emisor/url"),
   // Sin token: prueba el de la empresa. Con token: dice a qué empresa pertenece.
   probarToken: (token?: string) => api.post<{ resultados: PruebaToken[] }>("/emisor/token/probar", token ? { token } : {}),
 };
