@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Search, Plus, X, Save, Eye } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Search, Plus, X, Save, Eye } from "lucide-react";
 import { Card } from "@/components/ui";
 import { useData } from "@/lib/store";
 import { apiViajePorCodigo, apiTarifas, apiFacturasE, apiEmisor, apiCuentas, apiClientes, type TarifasMeta, type EmisorConfig, type CuentaBancaria, type Cliente } from "@/lib/api";
@@ -32,11 +32,15 @@ const rutaDe = (origen?: string, destino?: string) => [origen, destino].filter(B
 // Origen y llegada del viaje TAL COMO VAN EN LA FACTURA. En Operaciones el viaje siempre guarda
 // origen = puerto y destino = distrito (de ese distrito sale el bono del conductor, así que el viaje
 // no se toca). En EXPORTACIÓN la factura los lleva al revés: parte del distrito y llega al puerto.
+// El tipo de operación es un catálogo que cada empresa nombra a su gusto: se reconoce cualquier
+// nombre que empiece por "EXP" (EXP, EXPO, Exportación, EXPORT…), con o sin tilde.
+const esExportacion = (operacion?: string) =>
+  /(^|[^A-Z])EXP/.test(String(operacion || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function tramoFactura(v: any): { origen: string; destino: string } {
   const o = String(v.origen || "");
   const d = String(v.destino || "");
-  return String(v.operacion || "").toUpperCase().includes("EXPO") ? { origen: d, destino: o } : { origen: o, destino: d };
+  return esExportacion(v.operacion) ? { origen: d, destino: o } : { origen: o, destino: d };
 }
 // Acumula un valor en una lista separada por comas, sin repetir (para juntar varias
 // órdenes / guías cuando una factura reúne varios viajes).
@@ -149,6 +153,19 @@ export default function NuevoComprobantePage() {
     setServiciosVR((s) => [...s, servicioEnCurso(s.length + 1)]);
     limpiarCalculadorVR();
     setMsg("");
+  }
+  // Invierte origen y llegada del comprobante (direcciones, ubigeos, detalle del viaje y el
+  // "ORIGEN: … - DESTINO: …" de las líneas). Solo cambia la factura, nunca el viaje de Operaciones.
+  function invertirTramo() {
+    const o = origen.trim();
+    const d = destino.trim();
+    setOrigen(destino); setDestino(origen);
+    setUbigeoOrigen(ubigeoDestino); setUbigeoDestino(ubigeoOrigen);
+    if (o && d) {
+      if (detalleViaje.trim() === `TRANSPORTE ${o} - ${d}`) setDetalleViaje(`TRANSPORTE ${d} - ${o}`);
+      const antes = `ORIGEN: ${o} - DESTINO: ${d}`;
+      setLineas((ls) => ls.map((l) => (l.descripcion.includes(antes) ? { ...l, descripcion: l.descripcion.replace(antes, `ORIGEN: ${d} - DESTINO: ${o}`) } : l)));
+    }
   }
   const quitarServicioVR = (i: number) => setServiciosVR((s) => s.filter((_, j) => j !== i));
 
@@ -549,6 +566,13 @@ export default function NuevoComprobantePage() {
             <label><span className={lbl}>Ubigeo destino (llegada)</span><UbigeoSelect value={ubigeoDestino} onChange={setUbigeoDestino} placeholder="Distrito de llegada…" /></label>
             <label><span className={lbl}>Dirección de origen</span><input className={inp} value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Ej. Ransa - Callao" /></label>
             <label><span className={lbl}>Dirección de destino</span><input className={inp} value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Ej. Ventanilla" /></label>
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+              <button type="button" onClick={invertirTramo} disabled={!origen.trim() && !destino.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600 disabled:opacity-50">
+                <ArrowLeftRight size={14} /> Invertir origen y llegada
+              </button>
+              <span className="text-xs text-slate-400">En exportación la factura va del distrito al puerto (se invierte sola al traer el viaje). Solo cambia la factura, no el viaje ni la comisión del conductor.</span>
+            </div>
           </div>
         </Card>
 
