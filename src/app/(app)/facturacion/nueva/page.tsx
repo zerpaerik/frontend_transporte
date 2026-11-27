@@ -31,12 +31,12 @@ const rutaDe = (origen?: string, destino?: string) => [origen, destino].filter(B
 
 // Origen y llegada del viaje TAL COMO VAN EN LA FACTURA. En Operaciones el viaje siempre guarda
 // origen = puerto y destino = distrito (de ese distrito sale el bono del conductor, así que el viaje
-// no se toca). En IMPORTACIÓN la factura los lleva al revés: parte del distrito y llega al puerto.
+// no se toca). En EXPORTACIÓN la factura los lleva al revés: parte del distrito y llega al puerto.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function tramoFactura(v: any): { origen: string; destino: string } {
   const o = String(v.origen || "");
   const d = String(v.destino || "");
-  return String(v.operacion || "").toUpperCase().includes("IMPO") ? { origen: d, destino: o } : { origen: o, destino: d };
+  return String(v.operacion || "").toUpperCase().includes("EXPO") ? { origen: d, destino: o } : { origen: o, destino: d };
 }
 // Acumula un valor en una lista separada por comas, sin repetir (para juntar varias
 // órdenes / guías cuando una factura reúne varios viajes).
