@@ -237,6 +237,7 @@ export default function NuevoComprobantePage() {
     setDireccion(f.direccion || "");
     setFechaEmision(String(f.fecha).slice(0, 10));
     setViaje(f.viaje || "-");
+    setViajes(f.viajesCodigos || []);
     setReferenciaOrden(f.referenciaVR || "");
     setGuia(f.guia || "");
     setUbigeoOrigen(f.ubigeoOrigen || "");
@@ -319,6 +320,8 @@ export default function NuevoComprobantePage() {
       const body: Omit<Factura, "id"> = {
         serie: "", tipo, cliente: cliente.trim(), ruc: ruc.trim() || "-", direccion: direccion.trim(),
         fecha: fechaEmision, viaje: viaje || "-", monto: gravado, igv, estadoSunat: "Emitida",
+        // Al emitirse, el número del comprobante se anota solo en estos viajes de Operaciones.
+        viajesCodigos: viajes,
         items,
         moneda, tipoCambio: moneda === "USD" && tipoCambio ? Number(tipoCambio) : 0,
         valorReferencial: totalVR,
@@ -369,7 +372,13 @@ export default function NuevoComprobantePage() {
         {viajes.length ? (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             <span>Viajes en esta factura:</span>
-            {viajes.map((v) => <span key={v} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold tabular text-slate-600">{v}</span>)}
+            {viajes.map((v) => (
+              <span key={v} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold tabular text-slate-600">
+                {v}
+                <button type="button" onClick={() => setViajes((vs) => vs.filter((x) => x !== v))} title="Quitar de la lista (no marca este viaje como facturado; la línea del comprobante queda igual)" className="text-slate-400 hover:text-rose-600"><X size={12} /></button>
+              </span>
+            ))}
+            <span className="text-slate-400">· al emitir, el número del comprobante se anota solo en Operaciones.</span>
           </div>
         ) : null}
       </div>

@@ -155,6 +155,7 @@ export interface Factura {
   direccion?: string;
   fecha: string;
   viaje: string;
+  viajesCodigos?: string[]; // viajes de Operaciones incluidos: al emitirse quedan marcados como facturados
   monto: number;
   igv: number;
   estadoSunat: EstadoFactura;
