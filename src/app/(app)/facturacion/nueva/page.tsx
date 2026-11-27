@@ -28,6 +28,16 @@ const num = (v: string) => Number(String(v).replace(",", ".") || 0);
 const r2v = (n: number) => Math.round(n * 100) / 100;
 // Ruta "ORIGEN - DESTINO" para los textos que van al comprobante.
 const rutaDe = (origen?: string, destino?: string) => [origen, destino].filter(Boolean).join(" - ");
+
+// Origen y llegada del viaje TAL COMO VAN EN LA FACTURA. En Operaciones el viaje siempre guarda
+// origen = puerto y destino = distrito (de ese distrito sale el bono del conductor, así que el viaje
+// no se toca). En IMPORTACIÓN la factura los lleva al revés: parte del distrito y llega al puerto.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function tramoFactura(v: any): { origen: string; destino: string } {
+  const o = String(v.origen || "");
+  const d = String(v.destino || "");
+  return String(v.operacion || "").toUpperCase().includes("IMPO") ? { origen: d, destino: o } : { origen: o, destino: d };
+}
 // Acumula un valor en una lista separada por comas, sin repetir (para juntar varias
 // órdenes / guías cuando una factura reúne varios viajes).
 const addCsv = (current: string, value?: string) => {
@@ -150,14 +160,15 @@ export default function NuevoComprobantePage() {
   // Sin flechas ni símbolos fuera del latín: MiFact imprime el PDF en Latin-1 y "→"
   // sale como basura en el comprobante que recibe el cliente.
   function lineaDeViaje(v: any): Linea {
-    const ruta = rutaDe(v.origen, v.destino);
+    const t = tramoFactura(v);
+    const ruta = rutaDe(t.origen, t.destino);
     const partes = [
       v.fechaViaje ? `(${fecha(String(v.fechaViaje))})` : "",
       v.greTransporte ? `G.R.: ${v.greTransporte}` : "",
       v.placaTracto ? `PLACA: ${v.placaTracto}` : "",
       v.contenedor ? `CONT.: ${v.contenedor}` : "",
       v.tipoCarga ? `CARGA: ${v.tipoCarga}` : "",
-      ruta ? `ORIGEN: ${v.origen} - DESTINO: ${v.destino}` : "",
+      ruta ? `ORIGEN: ${t.origen} - DESTINO: ${t.destino}` : "",
     ].filter(Boolean).join(" | ");
     return { descripcion: `SERVICIO DE TRANSPORTE${partes ? " " + partes : ""}`, cantidad: 1, valorUnitario: Number(v.tarifa || 0) };
   }
@@ -172,7 +183,8 @@ export default function NuevoComprobantePage() {
       const v = await apiViajePorCodigo(c);
       const cli = String(v.clienteFactura || v.cliente || "");
       const linea = lineaDeViaje(v);
-      const ruta = rutaDe(v.origen, v.destino);
+      const tramo = tramoFactura(v);
+      const ruta = rutaDe(tramo.origen, tramo.destino);
 
       if (append && cliente.trim()) {
         // Agrega el viaje como una línea adicional; conserva el cliente ya cargado.
@@ -201,8 +213,8 @@ export default function NuevoComprobantePage() {
       setGuia(String(v.greRemitente || ""));
       setGuiaTransportista(String(v.greTransporte || ""));
       setDetalleViaje(ruta ? `TRANSPORTE ${ruta}` : "");
-      setOrigen(String(v.origen || ""));
-      setDestino(String(v.destino || ""));
+      setOrigen(tramo.origen);
+      setDestino(tramo.destino);
       setLineas([linea]);
       // La moneda del comprobante sigue a la de la tarifa del viaje (en dólares falta el T.C.).
       setMoneda(v.moneda === "USD" ? "USD" : "PEN");
