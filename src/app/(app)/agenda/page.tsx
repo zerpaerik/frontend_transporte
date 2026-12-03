@@ -5,7 +5,8 @@ import { Plus, CalendarClock, Truck, Users, Pencil, Trash2, ChevronLeft, Chevron
 import { PageHeader, StatCard, Badge, Card } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
 import { FormModal, type Field, type FormValues } from "@/components/FormModal";
-import { apiAgenda, apiClientes, apiPuertos, apiComisiones, type Agenda } from "@/lib/api";
+import { apiAgenda, apiClientes, apiPuertos, apiComisiones, apiGetSedes, type Agenda } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { fecha, DEVOLUCION_POR_CONFIRMAR } from "@/lib/format";
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -21,7 +22,9 @@ const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const capMes = (d: Date) => { const s = d.toLocaleDateString("es-PE", { month: "long", year: "numeric" }); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 export default function AgendaPage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<Agenda[]>([]);
+  const [empresas, setEmpresas] = useState<string[]>([]);
   const [clientes, setClientes] = useState<string[]>([]);
   const [puertos, setPuertos] = useState<string[]>([]);
   const [distritos, setDistritos] = useState<string[]>([]);
@@ -45,6 +48,7 @@ export default function AgendaPage() {
     cargar();
     apiClientes.list().then((cs) => setClientes(cs.map((c) => c.nombre))).catch(() => setClientes([]));
     apiPuertos.list().then((ps) => setPuertos(ps.map((p) => p.nombre))).catch(() => setPuertos([]));
+    apiGetSedes().then((ss) => setEmpresas(ss.map((s) => s.nombre))).catch(() => setEmpresas([]));
     apiComisiones.tarifario().then((ts) => setDistritos(ts.map((t) => t.destino))).catch(() => setDistritos([]));
   }, []);
 
@@ -69,6 +73,11 @@ export default function AgendaPage() {
 
   const fieldsFor = (a?: Agenda): Field[] => [
     { name: "fecha", label: "Fecha del servicio", type: "date", required: true, default: a?.fecha ?? nuevaFecha ?? hoyISO() },
+    // La agenda es compartida entre las empresas: se anota cuál cubre el servicio (por defecto, la de la sesión).
+    { name: "empresa", label: "Empresa que cubre el servicio", type: "select", required: true, options: (() => {
+        const cur = String(a?.empresa || "");
+        return ["", ...empresas, ...(cur && !empresas.includes(cur) ? [cur] : [])];
+      })(), default: a ? a.empresa || "" : user?.sede?.nombre || "" },
     { name: "cliente", label: "Cliente (opcional)", type: "combo", options: ["POR ASIGNAR", ...clientes], placeholder: "Buscar cliente… o dejar POR ASIGNAR", default: a?.cliente },
     { name: "origen", label: "Origen — desde dónde sale la carga", type: "select", options: ["", ...puertos], default: a?.origen },
     { name: "destino", label: "Destino (distrito)", type: "select", options: ["", ...distritos], default: a?.destino },
@@ -88,7 +97,7 @@ export default function AgendaPage() {
 
   function toBody(v: FormValues) {
     return {
-      fecha: String(v.fecha), cliente: String(v.cliente || "").trim() || "POR ASIGNAR", origen: String(v.origen || ""), destino: String(v.destino || ""), devolucion: String(v.devolucion || ""),
+      fecha: String(v.fecha), cliente: String(v.cliente || "").trim() || "POR ASIGNAR", empresa: String(v.empresa || ""), origen: String(v.origen || ""), destino: String(v.destino || ""), devolucion: String(v.devolucion || ""),
       tipoCarga: String(v.tipoCarga || "GENERAL"), tipoCarreta: String(v.tipoCarreta || ""), unidades: Number(v.unidades), estado: String(v.estado || "Programado"), observacion: String(v.observacion || ""),
     };
   }
@@ -102,6 +111,7 @@ export default function AgendaPage() {
   const columns: Column<Agenda>[] = [
     { key: "fecha", header: "Fecha", sortable: true, value: (a) => a.fecha, render: (a) => <span className="tabular whitespace-nowrap font-medium">{fecha(a.fecha)}</span> },
     { key: "cliente", header: "Cliente", sortable: true, render: (a) => <span className="block max-w-[220px] truncate font-medium text-slate-800" title={a.cliente}>{a.cliente}</span> },
+    { key: "empresa", header: "Empresa", sortable: true, value: (a) => a.empresa || "", render: (a) => a.empresa ? <span className="block max-w-[160px] truncate text-xs font-semibold text-slate-600" title={a.empresa}>{a.empresa}</span> : <span className="text-xs text-amber-600">Sin asignar</span> },
     { key: "origen", header: "Origen", render: (a) => a.origen || <span className="text-slate-300">—</span> },
     { key: "destino", header: "Destino", render: (a) => a.destino || <span className="text-slate-300">—</span> },
     { key: "devolucion", header: "Devolución", render: (a) => a.devolucion || <span className="text-slate-300">—</span> },
@@ -112,6 +122,7 @@ export default function AgendaPage() {
   ];
   const filters: Filter<Agenda>[] = [
     { key: "cliente", label: "Cliente", value: (a) => a.cliente },
+    { key: "empresa", label: "Empresa", value: (a) => a.empresa || "Sin asignar" },
     { key: "estado", label: "Estado", value: (a) => a.estado },
     { key: "tipoCarga", label: "Carga", value: (a) => a.tipoCarga },
     { key: "tipoCarreta", label: "Carreta", value: (a) => a.tipoCarreta || "Sin definir" },
@@ -198,7 +209,7 @@ export default function AgendaPage() {
           filters={filters}
           dateField={(a) => a.fecha}
           dateLabel="Fecha"
-          minWidth="min-w-[920px]"
+          minWidth="min-w-[1040px]"
           searchPlaceholder="Buscar por cliente, origen, devolución…"
           rowActions={(a) => (
             <div className="flex items-center justify-end gap-1">
@@ -226,7 +237,7 @@ export default function AgendaPage() {
             <span className="truncate font-bold text-slate-800">{hover.s.cliente}</span>
             <Badge tone={estadoTone(hover.s.estado)}>{hover.s.estado}</Badge>
           </div>
-          <div className="text-slate-500">{fecha(hover.s.fecha)}</div>
+          <div className="text-slate-500">{fecha(hover.s.fecha)} · <span className={hover.s.empresa ? "font-semibold text-slate-600" : "text-amber-600"}>{hover.s.empresa || "Empresa sin asignar"}</span></div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-slate-700">
             <span className="truncate">{hover.s.origen || "—"}</span>
             <ArrowRight size={12} className="shrink-0 text-slate-400" />

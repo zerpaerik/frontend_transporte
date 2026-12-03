@@ -22,6 +22,9 @@ export interface Filter<T> {
   label: string;
   value: (row: T) => string;
   options?: string[];
+  // Si la fila puede tener varios valores (p. ej. una factura con viajes de varias placas): las
+  // opciones salen de todos ellos y la fila pasa el filtro si alguno coincide.
+  values?: (row: T) => string[];
 }
 
 const alignCls = { left: "text-left", right: "text-right", center: "text-center" } as const;
@@ -69,7 +72,7 @@ export function DataTable<T extends { id: string }>({
   const filterOptions = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const f of filters) {
-      map[f.key] = f.options ?? Array.from(new Set(rows.map((r) => f.value(r)).filter(Boolean))).sort();
+      map[f.key] = f.options ?? Array.from(new Set(rows.flatMap((r) => (f.values ? f.values(r) : [f.value(r)])).filter(Boolean))).sort();
     }
     return map;
   }, [filters, rows]);
@@ -79,7 +82,7 @@ export function DataTable<T extends { id: string }>({
     return rows.filter((r) => {
       for (const f of filters) {
         const sel = active[f.key];
-        if (sel && sel !== "__all__" && f.value(r) !== sel) return false;
+        if (sel && sel !== "__all__" && (f.values ? !f.values(r).includes(sel) : f.value(r) !== sel)) return false;
       }
       if (dateField && (desde || hasta)) {
         const d = fechaISO(dateField(r) || "");

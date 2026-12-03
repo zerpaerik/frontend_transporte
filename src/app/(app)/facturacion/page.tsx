@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, ReceiptText, Search, ShieldCheck, TriangleAlert, FileMinus, FilePlus, ListChecks, X } from "lucide-react";
 import { PageHeader, StatCard, Badge } from "@/components/ui";
@@ -12,14 +12,24 @@ import { soles, dinero, fecha, ordenComprobantes } from "@/lib/format";
 import type { Factura } from "@/lib/types";
 import { ComprobanteModal, estDoc } from "@/components/ComprobanteModal";
 
-const filters: Filter<Factura>[] = [
-  { key: "tipo", label: "Tipo", value: (f) => f.tipo },
-  { key: "cliente", label: "Cliente", value: (f) => f.cliente },
-];
+// Placas de una factura: las de los viajes de Operaciones que incluye y, para comprobantes
+// anteriores (sin viajes enlazados) o líneas escritas a mano, el "PLACA: …" de cada línea.
+const placaRe = /PLACA:\s*([A-Z0-9-]+)/gi;
+function placasDe(f: Factura, placaPorViaje: Map<string, string>): string[] {
+  const out = new Set<string>();
+  for (const c of f.viajesCodigos || []) {
+    const p = placaPorViaje.get(c.toUpperCase());
+    if (p) out.add(p);
+  }
+  for (const it of f.items || []) {
+    for (const m of String(it.descripcion || "").matchAll(placaRe)) out.add(m[1].toUpperCase());
+  }
+  return Array.from(out);
+}
 
 export default function FacturacionPage() {
   const router = useRouter();
-  const { facturas, reload } = useData();
+  const { facturas, viajes, reload } = useData();
   const [codigo, setCodigo] = useState("");
   const [emisor, setEmisor] = useState<EmisorRespuesta | null>(null);
   const [cuentas, setCuentas] = useState<CuentaBancaria[]>([]);
@@ -27,6 +37,18 @@ export default function FacturacionPage() {
   const [revision, setRevision] = useState(false);
   const { user } = useAuth();
   const sel = facturas.find((f) => f.id === selId) || null;
+
+  const placaPorViaje = useMemo(() => {
+    const m = new Map<string, string>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const v of viajes) if ((v as any).codigo && v.placaTracto) m.set(String((v as any).codigo).toUpperCase(), v.placaTracto.trim().toUpperCase());
+    return m;
+  }, [viajes]);
+  const filters: Filter<Factura>[] = useMemo(() => [
+    { key: "tipo", label: "Tipo", value: (f) => f.tipo },
+    { key: "cliente", label: "Cliente", value: (f) => f.cliente },
+    { key: "placa", label: "Placa", value: (f) => placasDe(f, placaPorViaje).join(", "), values: (f) => placasDe(f, placaPorViaje) },
+  ], [placaPorViaje]);
 
   useEffect(() => {
     apiEmisor.get().then(setEmisor).catch(() => setEmisor(null));
@@ -87,6 +109,7 @@ export default function FacturacionPage() {
         columns={columns}
         rows={comprobantes}
         filters={filters}
+        dateField={(f) => f.fecha}
         minWidth="min-w-[1040px]"
         searchPlaceholder="Buscar por serie, cliente, RUC…"
         toolbar={
