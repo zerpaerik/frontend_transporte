@@ -612,3 +612,15 @@ export const apiCotizaciones = {
   convertir: (id: string, fechaViaje?: string) => api.post<Cotizacion>(`/cotizaciones/${id}/convertir`, { fechaViaje }),
   remove: (id: string) => api.del<{ ok: boolean }>(`/cotizaciones/${id}`),
 };
+
+// ── Lectura de documentos con IA (piloto): la IA propone campos y la persona los revisa ──
+export type TipoDocumentoIa = "comprobante_pago" | "vencimiento_documento";
+export type CamposIa = Record<string, string | number>;
+// id vacío y campos vacíos = la IA no leyó nada (apagada, sin cuota, ilegible): el aviso dice qué hacer.
+export interface LecturaIa { id: string; campos: CamposIa; aviso: string }
+export const apiIa = {
+  estado: () => api.get<{ habilitada: boolean; proveedor: string; modelo: string }>("/ia/estado"),
+  leer: (b: { tipo: TipoDocumentoIa; mime: string; base64: string; entidadId?: string }) => api.post<LecturaIa>("/ia/leer-documento", b),
+  // Qué hizo la persona con la propuesta: los campos que llenó la IA y lo que finalmente se guardó.
+  resultado: (id: string, b: { estado: "aceptada" | "descartada"; aplicados?: CamposIa; final?: CamposIa }) => api.patch<unknown>(`/ia/sugerencias/${id}`, b),
+};
