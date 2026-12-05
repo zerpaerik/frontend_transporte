@@ -80,6 +80,12 @@ function mockState(): DataState {
   };
 }
 
+// Aviso de un cambio que el servidor rechazó. El 401 no se avisa: ya se está redirigiendo al login.
+function avisarRechazo(e: unknown, texto: string) {
+  const err = e as ApiError;
+  if (err?.status !== 401 && typeof window !== "undefined") alert(err?.message || texto);
+}
+
 function newId() {
   try { return crypto.randomUUID(); } catch { return "id-" + Math.floor(Math.random() * 1e9).toString(36); }
 }
@@ -155,13 +161,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, [key]: (s[key] as any[]).map((it) => (it.id === id ? { ...it, ...body } : it)) }));
   }, []);
 
+  // Si el servidor rechaza el cambio, se avisa y la pantalla NO lo muestra como guardado (antes se
+  // aplicaba igual y quedaba a la vista algo que no se guardó). Sin conexión se refleja localmente
+  // (modo demo), como al agregar.
   const updateItem = useCallback(
     async (key: keyof DataState, path: string, id: string, body: any) => {
       if (!getToken() || offline) { patchLocal(key, id, body); return; }
       try {
         const updated = await api.patch<any>(`${path}/${id}`, body);
         setState((s) => ({ ...s, [key]: (s[key] as any[]).map((it) => (it.id === id ? updated : it)) }));
-      } catch { patchLocal(key, id, body); }
+      } catch (e) {
+        if ((e as ApiError)?.network) patchLocal(key, id, body);
+        else avisarRechazo(e, "No se pudo guardar el cambio.");
+      }
     },
     [offline, patchLocal],
   );
@@ -170,7 +182,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (key: keyof DataState, path: string, id: string) => {
       const del = () => setState((s) => ({ ...s, [key]: (s[key] as any[]).filter((it) => it.id !== id) }));
       if (!getToken() || offline) { del(); return; }
-      try { await api.del(`${path}/${id}`); del(); } catch { del(); }
+      try { await api.del(`${path}/${id}`); del(); }
+      catch (e) {
+        if ((e as ApiError)?.network) del();
+        else avisarRechazo(e, "No se pudo eliminar el registro.");
+      }
     },
     [offline],
   );
