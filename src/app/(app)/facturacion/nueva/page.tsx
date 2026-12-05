@@ -6,7 +6,8 @@ import { ArrowLeft, ArrowLeftRight, Search, Plus, X, Save, Eye } from "lucide-re
 import { Card } from "@/components/ui";
 import { useData } from "@/lib/store";
 import { apiViajePorCodigo, apiTarifas, apiFacturasE, apiEmisor, apiCuentas, apiClientes, type TarifasMeta, type EmisorConfig, type CuentaBancaria, type Cliente } from "@/lib/api";
-import { dinero, soles, hoyPeru, fecha, devolucionPendiente } from "@/lib/format";
+import { dinero, soles, hoyPeru, fecha } from "@/lib/format";
+import { tramoFactura } from "@/lib/tramo";
 import type { Factura, ServicioVR } from "@/lib/types";
 import { FacturaPreview, type PreviewData } from "@/components/FacturaPreview";
 import { UbigeoSelect } from "@/components/UbigeoSelect";
@@ -29,23 +30,8 @@ const r2v = (n: number) => Math.round(n * 100) / 100;
 // Ruta "ORIGEN - DESTINO" para los textos que van al comprobante.
 const rutaDe = (origen?: string, destino?: string) => [origen, destino].filter(Boolean).join(" - ");
 
-// Origen y llegada del viaje TAL COMO VAN EN LA FACTURA. En Operaciones el viaje siempre guarda
-// origen = puerto y destino = distrito (de ese distrito sale el bono del conductor, así que el viaje
-// no se toca). En EXPORTACIÓN la factura parte del distrito y llega al PUERTO DE INGRESO (el campo
-// "devolucion" del viaje), no al puerto de recojo; si el de ingreso aún está por confirmar, se usa
-// el de recojo para no dejar la llegada vacía.
-// El tipo de operación es un catálogo que cada empresa nombra a su gusto: se reconoce cualquier
-// nombre que empiece por "EXP" (EXP, EXPO, Exportación, EXPORT…), con o sin tilde.
-const esExportacion = (operacion?: string) =>
-  /(^|[^A-Z])EXP/.test(String(operacion || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function tramoFactura(v: any): { origen: string; destino: string } {
-  const o = String(v.origen || "");
-  const d = String(v.destino || "");
-  if (!esExportacion(v.operacion)) return { origen: o, destino: d };
-  const ingreso = String(v.devolucion || "").trim();
-  return { origen: d, destino: devolucionPendiente(ingreso) ? o : ingreso };
-}
+// El tramo que va en la factura (origen y llegada según impo/expo) está en lib/tramo.ts, con pruebas.
+
 // Acumula un valor en una lista separada por comas, sin repetir (para juntar varias
 // órdenes / guías cuando una factura reúne varios viajes).
 const addCsv = (current: string, value?: string) => {

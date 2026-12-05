@@ -1,0 +1,15 @@
+{
+  // Pruebas automáticas (npm test) de la lógica de src/lib: se compilan a .test-dist como CommonJS y
+  // se ejecutan con el runner nativo de Node (node --test). No interviene en el build de Next.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "./.test-dist",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "incremental": false,
+    "plugins": []
+  },
+  "include": ["test/**/*.ts"],
+  "exclude": ["node_modules", ".test-dist"]
+}
