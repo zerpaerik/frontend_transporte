@@ -3,8 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Download, Pencil, Trash2, Paperclip, Plus, FileText } from "lucide-react";
 import { Badge } from "./ui";
-import { apiDocs, fileToBase64, downloadBase64, type DocumentoInput } from "@/lib/api";
+import { LeerConIa, MarcaIa } from "./LeerConIa";
+import { apiDocs, fileToBase64, downloadBase64, type DocumentoInput, type CamposIa, type LecturaIa } from "@/lib/api";
 import { fecha, diasRestantes, estadoDocumento } from "@/lib/format";
+import { mismoValor, registrarResultadoIa } from "@/lib/ia";
+
+// Documento leído con IA en el formulario de alta o de edición: qué campos llenó, para medir correcciones.
+interface LecturaDoc { id: string; aplicados: CamposIa }
 
 interface Doc {
   id: string; tipo: string; numero: string; vencimiento: string;
@@ -32,15 +37,19 @@ export function DocumentosModal({
   const [numero, setNumero] = useState("");
   const [venc, setVenc] = useState("");
   const addFileRef = useRef<HTMLInputElement>(null);
+  const [archivoAlta, setArchivoAlta] = useState<File | null>(null);
+  const [iaAlta, setIaAlta] = useState<LecturaDoc | null>(null);
   // edición
   const [editId, setEditId] = useState<string | null>(null);
   const [eTipo, setETipo] = useState("");
   const [eNumero, setENumero] = useState("");
   const [eVenc, setEVenc] = useState("");
   const editFileRef = useRef<HTMLInputElement>(null);
+  const [archivoEdicion, setArchivoEdicion] = useState<File | null>(null);
+  const [iaEdicion, setIaEdicion] = useState<LecturaDoc | null>(null);
 
   useEffect(() => {
-    if (open) { setDocs(documentos); setError(""); setEditId(null); setTipo(""); setNumero(""); setVenc(""); }
+    if (open) { setDocs(documentos); setError(""); setEditId(null); setTipo(""); setNumero(""); setVenc(""); setArchivoAlta(null); setIaAlta(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -51,8 +60,27 @@ export function DocumentosModal({
     setENumero(d.numero || "");
     setEVenc((d.vencimiento || "").slice(0, 10));
     setError("");
+    setArchivoEdicion(null); setIaEdicion(null);
     if (editFileRef.current) editFileRef.current.value = "";
   }
+
+  // Lo que la IA leyó del PDF: el vencimiento siempre (es para lo que se pide), el número y el tipo
+  // solo si el campo está vacío o, al renovar, el número nuevo del documento.
+  function aplicarLectura(
+    lectura: LecturaIa,
+    actual: { tipo: string; numero: string },
+    set: { tipo: (v: string) => void; numero: (v: string) => void; venc: (v: string) => void },
+    renovar: boolean,
+  ): LecturaDoc | null {
+    const c = lectura.campos;
+    if (!lectura.id || !Object.keys(c).length) return null;
+    const aplicados: CamposIa = {};
+    if (typeof c.fechaVencimiento === "string") { set.venc(c.fechaVencimiento); aplicados.vencimiento = c.fechaVencimiento; }
+    if (typeof c.numero === "string" && (renovar || !actual.numero.trim())) { set.numero(c.numero); aplicados.numero = c.numero; }
+    if (typeof c.tipoDocumento === "string" && !actual.tipo.trim()) { set.tipo(c.tipoDocumento); aplicados.tipo = c.tipoDocumento; }
+    return { id: lectura.id, aplicados };
+  }
+  const enIa = (lectura: LecturaDoc | null, campo: string, valor: string) => !!lectura && campo in lectura.aplicados && mismoValor(lectura.aplicados[campo], valor);
 
   if (!open) return null;
 
@@ -76,7 +104,8 @@ export function DocumentosModal({
       const arch = await fileField(addFileRef);
       const updated = await apiDocs.add(base, entityId, { tipo, numero, vencimiento: venc, ...arch });
       refresh(updated);
-      setTipo(""); setNumero(""); setVenc("");
+      if (iaAlta) registrarResultadoIa(iaAlta.id, "aceptada", iaAlta.aplicados, { tipo, numero, vencimiento: venc });
+      setTipo(""); setNumero(""); setVenc(""); setArchivoAlta(null); setIaAlta(null);
       if (addFileRef.current) addFileRef.current.value = "";
     } catch (err: any) { setError(err.message || "No se pudo agregar el documento."); }
     finally { setBusy(false); }
@@ -92,7 +121,8 @@ export function DocumentosModal({
         tipo: eTipo.trim(), numero: eNumero.trim(), vencimiento: eVenc, ...arch,
       });
       refresh(updated);
-      setEditId(null);
+      if (iaEdicion) registrarResultadoIa(iaEdicion.id, "aceptada", iaEdicion.aplicados, { tipo: eTipo.trim(), numero: eNumero.trim(), vencimiento: eVenc });
+      setEditId(null); setArchivoEdicion(null); setIaEdicion(null);
       if (editFileRef.current) editFileRef.current.value = "";
     } catch (err: any) { setError(err.message || "No se pudo guardar el documento."); }
     finally { setBusy(false); }
@@ -160,20 +190,24 @@ export function DocumentosModal({
                     <div className="mt-3 border-t border-slate-100 pt-3">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-500">Tipo *</label>
+                          <label className="mb-1 block text-xs font-medium text-slate-500">Tipo *<MarcaIa visible={enIa(iaEdicion, "tipo", eTipo)} /></label>
                           <input value={eTipo} onChange={(e) => setETipo(e.target.value)} placeholder="Ej. Curso seguridad portuaria" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-brand-500" />
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-500">N° documento</label>
+                          <label className="mb-1 block text-xs font-medium text-slate-500">N° documento<MarcaIa visible={enIa(iaEdicion, "numero", eNumero)} /></label>
                           <input value={eNumero} onChange={(e) => setENumero(e.target.value)} placeholder="Ej. 022-2018-APN/OCP/PS" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-brand-500" />
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-500">Fecha de vencimiento *</label>
+                          <label className="mb-1 block text-xs font-medium text-slate-500">Fecha de vencimiento *<MarcaIa visible={enIa(iaEdicion, "vencimiento", eVenc)} /></label>
                           <input type="date" value={eVenc} onChange={(e) => setEVenc(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-brand-500" />
                         </div>
                         <div>
                           <label className="mb-1 block text-xs font-medium text-slate-500">Reemplazar PDF (opcional)</label>
-                          <input ref={editFileRef} type="file" accept="application/pdf" className="block w-full text-xs text-slate-500 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs" />
+                          <input ref={editFileRef} type="file" accept="application/pdf" onChange={(e) => { setArchivoEdicion(e.target.files?.[0] ?? null); setIaEdicion(null); }} className="block w-full text-xs text-slate-500 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs" />
+                          <LeerConIa
+                            tipo="vencimiento_documento" entidadId={entityId} archivo={archivoEdicion} etiqueta="Leer vencimiento con IA" className="mt-1.5"
+                            onLeido={(l) => setIaEdicion(aplicarLectura(l, { tipo: eTipo, numero: eNumero }, { tipo: setETipo, numero: setENumero, venc: setEVenc }, true))}
+                          />
                         </div>
                       </div>
                       <div className="mt-3 flex items-center justify-end gap-2">
@@ -193,20 +227,24 @@ export function DocumentosModal({
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700"><Plus size={15} /> Agregar documento</div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">Tipo *</label>
+                <label className="mb-1 block text-xs font-medium text-slate-500">Tipo *<MarcaIa visible={enIa(iaAlta, "tipo", tipo)} /></label>
                 <input value={tipo} onChange={(e) => setTipo(e.target.value)} placeholder="Ej. Licencia, SOAT, Tarjeta de propiedad" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500" />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">N° documento</label>
+                <label className="mb-1 block text-xs font-medium text-slate-500">N° documento<MarcaIa visible={enIa(iaAlta, "numero", numero)} /></label>
                 <input value={numero} onChange={(e) => setNumero(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500" />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">Vence *</label>
+                <label className="mb-1 block text-xs font-medium text-slate-500">Vence *<MarcaIa visible={enIa(iaAlta, "vencimiento", venc)} /></label>
                 <input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500" />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500"><Paperclip size={11} className="mr-1 inline" />Archivo PDF</label>
-                <input ref={addFileRef} type="file" accept="application/pdf" className="block w-full text-xs text-slate-500 file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-2 file:py-1.5 file:text-xs" />
+                <input ref={addFileRef} type="file" accept="application/pdf" onChange={(e) => { setArchivoAlta(e.target.files?.[0] ?? null); setIaAlta(null); }} className="block w-full text-xs text-slate-500 file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-2 file:py-1.5 file:text-xs" />
+                <LeerConIa
+                  tipo="vencimiento_documento" entidadId={entityId} archivo={archivoAlta} etiqueta="Leer vencimiento con IA" className="mt-1.5"
+                  onLeido={(l) => setIaAlta(aplicarLectura(l, { tipo, numero }, { tipo: setTipo, numero: setNumero, venc: setVenc }, false))}
+                />
               </div>
             </div>
             <div className="mt-3 flex justify-end">
