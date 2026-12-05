@@ -6,7 +6,7 @@ import { Menu, LogOut, ChevronDown, Building2, Check, TriangleAlert } from "luci
 import { useAuth } from "@/lib/auth";
 import { api, apiGetSedes, apiDevoluciones, type Sede } from "@/lib/api";
 import { diasRestantes } from "@/lib/format";
-import { NAV } from "@/lib/nav";
+import { NAV, canAccess } from "@/lib/nav";
 
 const LOGO: Record<string, string> = { mgr: "/sedes/mgr.jpg", mjg: "/sedes/mjg.jpg", mgrsi: "/sedes/mgr.jpg" };
 
@@ -26,22 +26,29 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     }
   }, [menuOpen, sedes.length]);
 
-  // Alerta global de citas y MEMO por vencer. Refresca cada 90s.
+  // Alerta global de citas y MEMO por vencer. Refresca cada 90s. Solo se consulta lo que el rol
+  // puede abrir (Devoluciones y Operaciones): el backend rechaza el resto y el aviso no llevaría a nada.
+  const verCitas = !!user && canAccess(user.rol, "/devoluciones");
+  const verMemos = !!user && canAccess(user.rol, "/operaciones");
   useEffect(() => {
     let alive = true;
     const cerrado = ["Culminado", "Devuelto", "Cancelado"];
     const cargar = () => {
-      apiDevoluciones.list()
-        .then((ds) => { if (alive) setCitas(ds.filter((d) => d.citaFecha && d.estadoDevolucion !== "Devuelto" && diasRestantes(d.citaFecha) <= 1).length); })
-        .catch(() => { if (alive) setCitas(0); });
-      api.get<any[]>("/viajes")
-        .then((vs) => { if (alive) setMemos(vs.filter((v) => v.memo && !cerrado.includes(v.estado) && diasRestantes(v.memo) <= 3).length); })
-        .catch(() => { if (alive) setMemos(0); });
+      if (verCitas) {
+        apiDevoluciones.list()
+          .then((ds) => { if (alive) setCitas(ds.filter((d) => d.citaFecha && d.estadoDevolucion !== "Devuelto" && diasRestantes(d.citaFecha) <= 1).length); })
+          .catch(() => { if (alive) setCitas(0); });
+      } else setCitas(0);
+      if (verMemos) {
+        api.get<any[]>("/viajes")
+          .then((vs) => { if (alive) setMemos(vs.filter((v) => v.memo && !cerrado.includes(v.estado) && diasRestantes(v.memo) <= 3).length); })
+          .catch(() => { if (alive) setMemos(0); });
+      } else setMemos(0);
     };
     cargar();
     const t = setInterval(cargar, 90000);
     return () => { alive = false; clearInterval(t); };
-  }, [user?.sede?.id]);
+  }, [user?.sede?.id, verCitas, verMemos]);
 
   async function elegirSede(sedeId: string) {
     if (busy || sedeId === user?.sede?.id) { setMenuOpen(false); return; }
