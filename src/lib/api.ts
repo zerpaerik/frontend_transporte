@@ -525,6 +525,7 @@ export const apiDocs = {
 
 // Foto de conductor / vehículo (se guarda como binario en la BD).
 export const apiFoto = {
+  get: (base: "conductores" | "vehiculos", id: string) => api.get<{ mime: string; base64: string }>(`/${base}/${id}/foto`),
   set: (base: "conductores" | "vehiculos", id: string, fotoBase64: string, fotoMime: string) => api.patch<any>(`/${base}/${id}/foto`, { fotoBase64, fotoMime }),
   remove: (base: "conductores" | "vehiculos", id: string) => api.del<any>(`/${base}/${id}/foto`),
 };

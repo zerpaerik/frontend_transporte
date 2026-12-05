@@ -150,6 +150,8 @@ export default function VehiculosPage() {
                     base="vehiculos"
                     entityId={v.id}
                     foto={v.foto}
+                    tieneFoto={v.tieneFoto}
+                    version={v.updatedAt}
                     readOnly={readOnly}
                     onUploaded={reload}
                     fallback={<Truck size={20} />}

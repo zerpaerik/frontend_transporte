@@ -1,16 +1,33 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Camera, X } from "lucide-react";
 import { apiFoto } from "@/lib/api";
 import { fileToImageDataURL } from "@/lib/image";
 
+// Fotos ya descargadas, por entidad y versión (updatedAt): al recargar la lista no se vuelven a
+// pedir, y si el registro cambia se pide la nueva. Un error no se guarda, para reintentar luego.
+const fotos = new Map<string, Promise<string | null>>();
+function cargarFoto(base: "conductores" | "vehiculos", id: string, version = ""): Promise<string | null> {
+  const clave = `${base}/${id}@${version}`;
+  let p = fotos.get(clave);
+  if (!p) {
+    p = apiFoto.get(base, id)
+      .then((r) => `data:${r.mime};base64,${r.base64}`)
+      .catch(() => { fotos.delete(clave); return null; });
+    fotos.set(clave, p);
+  }
+  return p;
+}
+
 export function PhotoAvatar({
-  base, entityId, foto, fallback, readOnly = false, onUploaded, className = "h-11 w-11",
+  base, entityId, foto, tieneFoto = false, version, fallback, readOnly = false, onUploaded, className = "h-11 w-11",
 }: {
   base: "conductores" | "vehiculos";
   entityId: string;
-  foto?: string | null;
+  foto?: string | null; // data URI si la lista ya la trae
+  tieneFoto?: boolean; // si no la trae, indica que hay una para descargar aparte
+  version?: string; // cambia cuando cambia el registro (updatedAt)
   fallback: ReactNode;
   readOnly?: boolean;
   onUploaded?: () => void;
@@ -18,9 +35,17 @@ export function PhotoAvatar({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [remota, setRemota] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const shown = preview ?? foto;
+  const shown = preview ?? foto ?? remota;
+
+  useEffect(() => {
+    if (foto || !tieneFoto) { setRemota(null); return; }
+    let vivo = true;
+    cargarFoto(base, entityId, version).then((url) => { if (vivo) setRemota(url); });
+    return () => { vivo = false; };
+  }, [base, entityId, foto, tieneFoto, version]);
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

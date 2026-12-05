@@ -138,6 +138,8 @@ export default function ConductoresPage() {
                   base="conductores"
                   entityId={c.id}
                   foto={c.foto}
+                  tieneFoto={c.tieneFoto}
+                  version={c.updatedAt}
                   readOnly={readOnly}
                   onUploaded={reload}
                   fallback={<span className="text-sm font-bold">{c.nombre.split(" ").slice(0, 2).map((s) => s[0]).join("")}</span>}
