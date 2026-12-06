@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { canAccess, homeFor } from "@/lib/nav";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
+import { MonitorErrores } from "@/components/MonitorErrores";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, ready } = useAuth();
@@ -32,6 +33,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <MonitorErrores />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="lg:pl-64">
         <Topbar onMenu={() => setSidebarOpen(true)} />

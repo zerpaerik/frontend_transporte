@@ -138,8 +138,10 @@ export default function ConductoresPage() {
                   base="conductores"
                   entityId={c.id}
                   foto={c.foto}
+                  tieneFoto={c.tieneFoto}
+                  version={c.updatedAt}
                   readOnly={readOnly}
-                  onUploaded={reload}
+                  onUploaded={() => reload("conductores")}
                   fallback={<span className="text-sm font-bold">{c.nombre.split(" ").slice(0, 2).map((s) => s[0]).join("")}</span>}
                 />
                 <div>
@@ -223,7 +225,7 @@ export default function ConductoresPage() {
           documentos={docCond.documentos ?? []}
           readOnly={readOnly}
           onChanged={(u) => setDocCond(u)}
-          onClose={() => { setDocCond(null); reload(); }}
+          onClose={() => { setDocCond(null); reload("conductores"); }}
         />
       ) : null}
     </div>

@@ -2,19 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Wallet, AlertTriangle, Clock, CheckCircle2, X, Upload, FileDown, Trash2, Paperclip, FileText, Image as ImageIcon, Landmark, ArrowRight, FileMinus } from "lucide-react";
+import { Wallet, AlertTriangle, Clock, CheckCircle2, X, Upload, FileDown, Trash2, Paperclip, FileText, Image as ImageIcon, Landmark, ArrowRight, FileMinus, Sparkles } from "lucide-react";
 import { PageHeader, StatCard, Badge } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
+import { LeerConIa, MarcaIa } from "@/components/LeerConIa";
 import { useData } from "@/lib/store";
-import { apiCobranzas, fileToBase64, downloadBase64 } from "@/lib/api";
+import { apiCobranzas, fileToBase64, downloadBase64, type CamposIa, type LecturaIa } from "@/lib/api";
+import { mismoValor, registrarResultadoIa } from "@/lib/ia";
 import { dinero, fecha, diasRestantes, hoyPeru, ordenComprobantes } from "@/lib/format";
-import { r2, totalDe, detraccionDe, aDepositarSoles, responsableSegunCobro, responsableDe, etiquetaResponsable, detraccionDepositada, notasCreditoPorFactura, notasDe, creditoDe, anuladaPorNc, saldoDe, docDe, cobradoDe, pendienteDe, type Responsable, type NotasPorFactura } from "@/lib/detraccion";
+import { r2, totalDe, detraccionDe, aDepositarSoles, responsableSegunCobro, responsableDe, etiquetaResponsable, detraccionDepositada, notasCreditoPorFactura, notasDe, creditoDe, anuladaPorNc, saldoDe, docDe, cobradoDe, pendienteDe, venceDe, type Responsable, type NotasPorFactura } from "@/lib/detraccion";
 import type { Factura } from "@/lib/types";
 
 type EstadoCobro = "Pagada" | "Vencida" | "Por vencer" | "Vigente";
 type Vista = "pendientes" | "pagadas" | "anuladas";
-// Vence en la fecha de vencimiento (crédito) o, si es al contado, en la fecha de emisión.
-const venceDe = (f: Factura) => String(f.fechaVencimiento || f.fecha).slice(0, 10);
 
 function estadoCobro(f: Factura): EstadoCobro {
   if (f.pagada) return "Pagada";
@@ -161,7 +161,7 @@ export default function CobranzasPage() {
         rowActions={(f) => <button onClick={() => setSelId(f.id)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600">Gestionar</button>}
       />
 
-      {sel ? <CobroModal f={sel} notas={notas} onClose={() => setSelId(null)} onChanged={reload} /> : null}
+      {sel ? <CobroModal f={sel} notas={notas} porCobrar={pendientes} onElegir={setSelId} onClose={() => setSelId(null)} onChanged={() => reload("facturas")} /> : null}
     </div>
   );
 }
@@ -175,10 +175,17 @@ const ACEPTA = "image/jpeg,image/png,image/webp,application/pdf";
 const ACEPTA_DOC = ACEPTA + ",application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const adjuntosDe = (f: Factura, tipo: "pago" | "documento") => (f.comprobantesPago || []).filter((c) => (c.tipo || "pago") === tipo);
 
-function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: NotasPorFactura; onClose: () => void; onChanged: () => Promise<void> | void }) {
+// Constancia leída con IA: lo que llenó en el formulario (para medir correcciones), los valores que
+// había antes (para descartar) y el archivo, que se adjunta a la factura al registrar el pago.
+interface LecturaPago { id: string; leido: CamposIa; aplicados: CamposIa; antes: { fechaPago: string; monto: string; nota: string }; archivo: File }
+
+function CobroModal({ f, notas, porCobrar, onElegir, onClose, onChanged }: {
+  f: Factura; notas: NotasPorFactura; porCobrar: Factura[]; onElegir: (id: string) => void; onClose: () => void; onChanged: () => Promise<void> | void;
+}) {
   const [fechaPago, setFechaPago] = useState(hoyPeru());
   const [nota, setNota] = useState("");
   const [monto, setMonto] = useState(String(pendienteDe(f, notas)));
+  const [ia, setIa] = useState<LecturaPago | null>(null);
   // "" = automático: sigue al monto cobrado hasta que el usuario elija a mano.
   const [respManual, setRespManual] = useState<Responsable | "">("");
   // null = automático: el pago cierra la factura si cubre lo que falta; se puede forzar a mano.
@@ -202,6 +209,35 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
   const montoRaro = cerrar && cobrado > 0 && Math.abs(totalCobrado - neto) > 1 && Math.abs(totalCobrado - total) > 1;
   const aDepositar = aDepositarSoles(f);
 
+  // ── Constancia leída con IA ──
+  const monedaFactura = f.moneda === "USD" ? "USD" : "PEN";
+  const montoLeido = typeof ia?.leido.monto === "number" ? ia.leido.monto : 0;
+  const monedaLeida = typeof ia?.leido.moneda === "string" ? ia.leido.moneda : "";
+  // Si lo pagado no cuadra con esta factura, se sugieren las pendientes cuyo saldo es exactamente ese monto.
+  const cuadra = !montoLeido || Math.abs(montoLeido - restante) <= 0.01 || Math.abs(montoLeido - r2(total - previo)) <= 0.01;
+  const coincidencias = cuadra ? [] : porCobrar.filter((o) =>
+    o.id !== f.id && (o.moneda === "USD" ? "USD" : "PEN") === (monedaLeida || monedaFactura) && Math.abs(pendienteDe(o, notas) - montoLeido) <= 0.01,
+  ).slice(0, 3);
+  const enIa = (campo: string, valor: unknown) => !!ia && campo in ia.aplicados && mismoValor(ia.aplicados[campo], valor);
+
+  function aplicarLectura(lectura: LecturaIa, archivo: File) {
+    const c = lectura.campos;
+    if (!lectura.id || !Object.keys(c).length) return; // nada que aplicar: el aviso dice que se complete a mano
+    const aplicados: CamposIa = {};
+    const antes = { fechaPago, monto, nota };
+    if (typeof c.fecha === "string") { setFechaPago(c.fecha); aplicados.fecha = c.fecha; }
+    if (typeof c.monto === "number") { setMonto(String(c.monto)); aplicados.monto = c.monto; }
+    const textoNota = [c.banco, c.numeroOperacion ? `op. ${c.numeroOperacion}` : ""].filter(Boolean).join(" ");
+    if (textoNota) { setNota(textoNota); aplicados.nota = textoNota; }
+    setIa({ id: lectura.id, leido: c, aplicados, antes, archivo });
+  }
+  function descartarLectura() {
+    if (!ia) return;
+    setFechaPago(ia.antes.fechaPago); setMonto(ia.antes.monto); setNota(ia.antes.nota);
+    registrarResultadoIa(ia.id, "descartada", ia.aplicados);
+    setIa(null);
+  }
+
   async function correr(nombre: string, fn: () => Promise<unknown>) {
     setBusy(nombre);
     try { await fn(); await onChanged(); }
@@ -215,6 +251,12 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
         fecha: fechaPago, monto: cobrado, nota: nota.trim(), cerrar,
         detraccionResponsable: cerrar && f.sujetoDetraccion ? responsable : undefined,
       });
+      if (ia) {
+        // La constancia leída queda adjunta a esta factura y se registra qué se corrigió de lo que llenó la IA.
+        await apiCobranzas.subir(f.id, { base64: await fileToBase64(ia.archivo), nombre: ia.archivo.name, mime: ia.archivo.type, tipo: "pago" });
+        registrarResultadoIa(ia.id, "aceptada", ia.aplicados, { fecha: fechaPago, monto: cobrado, nota: nota.trim() });
+        setIa(null);
+      }
       setNota(""); setCerrarManual(null); setMonto(String(Math.max(0, r2(restante - cobrado))));
     });
   }
@@ -332,9 +374,38 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Fecha de pago</span><input type="date" className={inp} value={fechaPago} onChange={(e) => setFechaPago(e.target.value)} /></label>
+                {!ia ? <LeerConIa tipo="comprobante_pago" entidadId={f.id} etiqueta="Leer constancia con IA" onLeido={aplicarLectura} className="sm:col-span-2" /> : null}
+                {ia ? (
+                  <div className="flex items-start gap-2 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800 ring-1 ring-inset ring-violet-200 sm:col-span-2">
+                    <Sparkles size={14} className="mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <b>Leído por la IA:</b> revisa los campos marcados antes de registrar.
+                      <span className="block text-violet-700">
+                        {[montoLeido ? dinero(montoLeido, monedaLeida || monedaFactura) : "", typeof ia.leido.fecha === "string" ? fecha(ia.leido.fecha) : "", ia.aplicados.nota, ia.leido.ordenante ? `pagó ${ia.leido.ordenante}` : ""].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-1 text-violet-600"><Paperclip size={11} /> {ia.archivo.name} se adjuntará a Comprobantes de pago al registrar el pago.</span>
+                    </div>
+                    <button type="button" onClick={descartarLectura} className="shrink-0 font-semibold text-violet-700 hover:underline">Descartar</button>
+                  </div>
+                ) : null}
+                {ia && monedaLeida && monedaLeida !== monedaFactura ? (
+                  <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700 ring-1 ring-inset ring-amber-200 sm:col-span-2">
+                    La constancia está en {monedaLeida === "USD" ? "dólares" : "soles"} y la factura en {monedaFactura === "USD" ? "dólares" : "soles"}: revisa el monto.
+                  </p>
+                ) : null}
+                {coincidencias.length ? (
+                  <div className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700 ring-1 ring-inset ring-amber-200 sm:col-span-2">
+                    El monto leído no cuadra con esta factura, pero sí con lo pendiente de:
+                    {coincidencias.map((o) => (
+                      <button key={o.id} type="button" onClick={() => onElegir(o.id)} className="ml-1.5 font-semibold underline hover:text-amber-900">
+                        {docDe(o)} · {o.cliente}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Fecha de pago<MarcaIa visible={enIa("fecha", fechaPago)} /></span><input type="date" className={inp} value={fechaPago} onChange={(e) => setFechaPago(e.target.value)} /></label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium text-slate-700">Monto de este pago ({f.moneda === "USD" ? "US$" : "S/"})</span>
+                  <span className="mb-1 block font-medium text-slate-700">Monto de este pago ({f.moneda === "USD" ? "US$" : "S/"})<MarcaIa visible={enIa("monto", monto)} /></span>
                   <input type="number" step="0.01" min="0" className={`${inp} tabular`} value={monto} onChange={(e) => setMonto(e.target.value)} />
                 </label>
                 <div className="flex flex-wrap gap-1.5 sm:col-span-2 -mt-1">
@@ -375,7 +446,7 @@ function CobroModal({ f, notas, onClose, onChanged }: { f: Factura; notas: Notas
                   </label>
                 ) : null}
 
-                <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Nota (banco / N° operación)</span><input className={inp} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="BCP op. 123456" /></label>
+                <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Nota (banco / N° operación)<MarcaIa visible={enIa("nota", nota)} /></span><input className={inp} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="BCP op. 123456" /></label>
                 <button disabled={!!busy} onClick={registrarPago} className={`${btn} justify-center bg-emerald-600 text-white hover:bg-emerald-700 sm:col-span-2`}><CheckCircle2 size={15} /> {busy === "pago" ? "Guardando…" : cerrar ? "Registrar pago y cerrar la factura" : "Registrar pago a cuenta"}</button>
               </div>
             )}

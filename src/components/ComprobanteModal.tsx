@@ -7,6 +7,7 @@ import { apiFacturasE, downloadBase64, type EmisorConfig, type CuentaBancaria } 
 import { soles, dinero, fecha } from "@/lib/format";
 import type { Factura, FacturaItem } from "@/lib/types";
 import { FacturaPreview, type PreviewData } from "./FacturaPreview";
+import { ExplicarRechazo } from "./ExplicarRechazo";
 
 type Tone = "gray" | "amber" | "green" | "blue" | "red";
 export const ESTADO_DOC: Record<string, { label: string; tone: Tone }> = {
@@ -180,6 +181,7 @@ export function ComprobanteModal({ f, listo, emisor = null, cuentas = [], onClos
           {f.hash ? <Dato k="Hash" v={<span className="tabular text-xs">{f.hash}</span>} /> : null}
           {f.qr ? <Dato k="Cadena QR" v={<span className="tabular break-all text-xs text-slate-500">{f.qr}</span>} /> : null}
           {f.sunatDescripcion ? <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{f.sunatDescripcion}</div> : null}
+          <ExplicarRechazo documento="factura" id={f.id} estadoDocumento={f.estadoDocumento || ""} mensaje={f.sunatDescripcion || ""} />
           {f.estadoDocumento === "101" ? (
             <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               <b>En proceso:</b> MiFact ya recibió este comprobante (tiene número y hash) y lo está enviando a SUNAT. <b>No lo vuelvas a emitir ni crees otro por el mismo servicio</b>: cuando SUNAT responda quedará aceptado. Usa <b>Estado</b> más tarde para actualizarlo.

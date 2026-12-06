@@ -98,7 +98,7 @@ export default function NotaDebitoPage() {
       }
       const r = await apiFacturasE.emitir(id);
       const e = r.respuesta;
-      await reload();
+      await reload("facturas");
       alert(e.estado_documento === "102" ? `✅ Nota de débito aceptada por SUNAT: ${e.sunat_description}` : `Estado ${e.estado_documento || "?"}: ${e.errors || e.sunat_description || "sin detalle"}`);
       router.push("/facturacion/nota-debito");
     } catch (e) {

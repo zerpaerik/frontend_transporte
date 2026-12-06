@@ -64,6 +64,9 @@ export function anuladaPorNc(f: Factura, notas: NotasPorFactura): boolean {
 export const saldoDe = (f: Factura, notas: NotasPorFactura) => (anuladaPorNc(f, notas) ? 0 : Math.max(0, r2(netoDe(f) - creditoDe(f, notas))));
 export const docDe = (f: Factura) => `${f.serie}-${f.correlativo}`;
 
+// Vence en la fecha de vencimiento (crédito) o, si es al contado, en la fecha de emisión.
+export const venceDe = (f: Factura) => String(f.fechaVencimiento || f.fecha).slice(0, 10);
+
 // Lo cobrado: la suma de los pagos registrados (uno si se pagó completa, varios si fueron a cuenta).
 export const cobradoDe = (f: Factura) => r2((f.abonos || []).reduce((s, a) => s + a.monto, 0));
 // Lo que falta cobrar: el saldo (neto menos notas de crédito) menos lo ya pagado a cuenta.

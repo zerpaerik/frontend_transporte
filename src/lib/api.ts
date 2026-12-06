@@ -525,6 +525,7 @@ export const apiDocs = {
 
 // Foto de conductor / vehículo (se guarda como binario en la BD).
 export const apiFoto = {
+  get: (base: "conductores" | "vehiculos", id: string) => api.get<{ mime: string; base64: string }>(`/${base}/${id}/foto`),
   set: (base: "conductores" | "vehiculos", id: string, fotoBase64: string, fotoMime: string) => api.patch<any>(`/${base}/${id}/foto`, { fotoBase64, fotoMime }),
   remove: (base: "conductores" | "vehiculos", id: string) => api.del<any>(`/${base}/${id}/foto`),
 };
@@ -610,4 +611,44 @@ export const apiCotizaciones = {
   estado: (id: string, estado: Exclude<EstadoCotizacion, "Convertida">) => api.patch<Cotizacion>(`/cotizaciones/${id}/estado`, { estado }),
   convertir: (id: string, fechaViaje?: string) => api.post<Cotizacion>(`/cotizaciones/${id}/convertir`, { fechaViaje }),
   remove: (id: string) => api.del<{ ok: boolean }>(`/cotizaciones/${id}`),
+};
+
+// ── IA en los formularios: la IA propone campos y la persona los revisa; explica rechazos de SUNAT ──
+export type TipoDocumentoIa =
+  | "comprobante_pago" // Cobranzas
+  | "vencimiento_documento" // Conductores y Flota
+  | "constancia_detraccion" // Detracciones
+  | "cita_guia" // Operaciones
+  | "voucher_combustible"; // Combustible
+export type CamposIa = Record<string, string | number>;
+// id vacío y campos vacíos = la IA no leyó nada (apagada, sin cuota, ilegible): el aviso dice qué hacer.
+export interface LecturaIa { id: string; campos: CamposIa; aviso: string }
+// Qué pasó, por qué, qué dato corregir (uno de la lista del formulario u "Otro") y cómo.
+export interface ExplicacionRechazo { resumen: string; causa: string; campo: string; pasos: string[] }
+export interface RespuestaRechazoIa { id: string; explicacion: ExplicacionRechazo | null; aviso: string }
+// Pedido del cliente ordenado en servicios. Sin precios: los pone la persona.
+export interface ServicioPropuestoIa { operacion: string; tamanio: string; tipoCarga: string; cantidad: number; origen: string; destino: string; devolucion: string }
+export interface PropuestaCotizacionIa { servicios: ServicioPropuestoIa[]; faltantes: string[] }
+// cliente: reconocido en el catálogo por el RUC o el correo del mensaje (sin IA); null si no hay.
+export interface RespuestaCotizacionIa { id: string; propuesta: PropuestaCotizacionIa | null; cliente: { nombre: string; ruc: string; direccion: string } | null; aviso: string }
+// Pregunta del dashboard: la consulta del catálogo y sus parámetros. La respuesta la calcula la pantalla.
+export type ConsultaPregunta = "por_cobrar" | "facturado" | "viajes" | "combustible" | "documentos_por_vencer";
+export interface InterpretacionPregunta {
+  consulta: ConsultaPregunta;
+  cliente: string; // como lo escribió la persona
+  placa: string;
+  periodo: { desde: string; hasta: string; etiqueta: string } | null; // null = todas las fechas
+}
+export interface RespuestaPreguntaIa { id: string; interpretacion: InterpretacionPregunta | null; aviso: string }
+export const apiIa = {
+  estado: () => api.get<{ habilitada: boolean; proveedor: string; modelo: string }>("/ia/estado"),
+  leer: (b: { tipo: TipoDocumentoIa; mime: string; base64: string; entidadId?: string }) => api.post<LecturaIa>("/ia/leer-documento", b),
+  // El mensaje del rechazo lo toma el servidor del comprobante o la guía guardados.
+  explicarRechazo: (b: { documento: "factura" | "guia"; id: string }) => api.post<RespuestaRechazoIa>("/ia/explicar-rechazo", b),
+  // A la IA solo va la pregunta; vuelve qué consultar, no la respuesta.
+  pregunta: (pregunta: string) => api.post<RespuestaPreguntaIa>("/ia/pregunta", { pregunta }),
+  // El servidor oculta correos, teléfonos y números de documento antes de enviar el mensaje a la IA.
+  redactarCotizacion: (b: { mensaje: string; cotizacionId?: string }) => api.post<RespuestaCotizacionIa>("/ia/redactar-cotizacion", b),
+  // Qué hizo la persona con la propuesta: los campos que llenó la IA y lo que finalmente se guardó.
+  resultado: (id: string, b: { estado: "aceptada" | "descartada"; aplicados?: CamposIa; final?: CamposIa }) => api.patch<unknown>(`/ia/sugerencias/${id}`, b),
 };

@@ -21,7 +21,9 @@ export interface Vehiculo {
   kilometraje: number;
   estado: "Operativo" | "En taller" | "Inactivo";
   constanciaTuc?: string;
-  foto?: string | null;
+  foto?: string | null; // data URI (respuesta anterior del backend)
+  tieneFoto?: boolean; // la foto se descarga aparte (GET /vehiculos/:id/foto)
+  updatedAt?: string;
 }
 
 export type EstadoDocumento = "Vigente" | "Por vencer" | "Vencido";
@@ -41,7 +43,9 @@ export interface Conductor {
   telefono: string;
   descuentoMensual?: number;
   documentos: DocumentoConductor[];
-  foto?: string | null;
+  foto?: string | null; // data URI (respuesta anterior del backend)
+  tieneFoto?: boolean; // la foto se descarga aparte (GET /conductores/:id/foto)
+  updatedAt?: string;
 }
 
 export type TipoMantenimiento = "Preventivo" | "Correctivo" | "Predictivo";
@@ -121,6 +125,8 @@ export interface Viaje {
   moneda?: "PEN" | "USD"; // moneda de la tarifa
   clienteRuc?: string;
   clienteDireccion?: string;
+  comisionChofer?: number; // bono del conductor según el tarifario (0 si el destino no está en él)
+  comisionPagada?: boolean;
 }
 
 export type EstadoFactura = "Emitida" | "Aceptada" | "Pagada" | "Anulada";

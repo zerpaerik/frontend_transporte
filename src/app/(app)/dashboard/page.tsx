@@ -9,6 +9,7 @@ import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { soles, fecha, diasRestantes, estadoDocumento } from "@/lib/format";
+import { PreguntaDashboard } from "@/components/PreguntaDashboard";
 
 const COL = { steel: "#2C5C8A", brand: "#E5641C", green: "#1E9B67", amber: "#C98A00", rose: "#CF4646", slate: "#94A3B8" };
 
@@ -84,6 +85,8 @@ export default function DashboardPage() {
           </span>
         ) : null}
       />
+
+      <PreguntaDashboard />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Flota operativa" value={`${k.operativos}/${k.vehiculos}`} icon={Truck} tone="blue" hint="unidades disponibles" />

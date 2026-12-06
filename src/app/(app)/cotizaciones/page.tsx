@@ -122,7 +122,7 @@ export default function CotizacionesPage() {
           onClose={() => setSelId(null)}
           onChanged={reemplazar}
           onDeleted={() => { setRows((xs) => xs.filter((x) => x.id !== sel.id)); setSelId(null); }}
-          onConvertida={(c) => { reemplazar(c); reload(); }}
+          onConvertida={(c) => { reemplazar(c); reload("viajes"); }}
         />
       ) : null}
       {numeracion ? <NumeracionModal onClose={() => setNumeracion(false)} /> : null}

@@ -1,9 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
-import {
-  VEHICULOS, CONDUCTORES, ORDENES, REPUESTOS, NEUMATICOS, VIAJES, FACTURAS, EMPLEADOS, USUARIOS,
-} from "./mock-data";
 import { api, getToken, ApiError } from "./api";
 import { useAuth } from "./auth";
 import type {
@@ -52,8 +49,11 @@ interface DataCtx extends DataState {
   removeNeumatico: (id: string) => Promise<void>;
   updateCombustible: (id: string, body: Partial<Combustible>) => Promise<void>;
   removeCombustible: (id: string) => Promise<void>;
-  reload: () => void;
+  // Vuelve a pedir al servidor solo las listas indicadas (p. ej. reload("facturas")); sin argumentos, todas.
+  reload: (...listas: Lista[]) => Promise<void>;
 }
+
+export type Lista = keyof DataState;
 
 const KEYS: { key: keyof DataState; path: string }[] = [
   { key: "vehiculos", path: "/vehiculos" },
@@ -73,11 +73,27 @@ const EMPTY: DataState = {
   neumaticos: [], viajes: [], facturas: [], empleados: [], usuarios: [], combustible: [],
 };
 
-function mockState(): DataState {
-  return {
-    vehiculos: VEHICULOS, conductores: CONDUCTORES, ordenes: ORDENES, repuestos: REPUESTOS,
-    neumaticos: NEUMATICOS, viajes: VIAJES, facturas: FACTURAS, empleados: EMPLEADOS, usuarios: USUARIOS, combustible: [],
-  };
+// Modo demo (datos de prueba y cambios solo en pantalla cuando no hay servidor): existe solo en
+// desarrollo. En producción el import se elimina del build y un corte de conexión nunca se muestra
+// como guardado.
+const DEMO = process.env.NODE_ENV !== "production";
+async function mockState(): Promise<DataState> {
+  if (process.env.NODE_ENV !== "production") {
+    const m = await import("./mock-data");
+    return {
+      vehiculos: m.VEHICULOS, conductores: m.CONDUCTORES, ordenes: m.ORDENES, repuestos: m.REPUESTOS,
+      neumaticos: m.NEUMATICOS, viajes: m.VIAJES, facturas: m.FACTURAS, empleados: m.EMPLEADOS, usuarios: m.USUARIOS, combustible: [],
+    };
+  }
+  return EMPTY;
+}
+
+const SIN_CONEXION = "No hay conexión con el servidor: el cambio no se guardó. Revisa tu internet e inténtalo de nuevo.";
+
+// Aviso de un cambio que el servidor rechazó. El 401 no se avisa: ya se está redirigiendo al login.
+function avisarRechazo(e: unknown, texto: string) {
+  const err = e as ApiError;
+  if (err?.status !== 401 && typeof window !== "undefined") alert(err?.network ? SIN_CONEXION : err?.message || texto);
 }
 
 function newId() {
@@ -93,21 +109,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false);
 
   const loadAll = useCallback(async () => {
-    // Sin token → modo demo con datos mock (login offline).
+    // Sin token → modo demo con datos de prueba (solo en desarrollo).
     if (!getToken()) {
-      setState(mockState());
-      setOffline(true);
+      setState(await mockState());
+      setOffline(DEMO);
       return;
     }
     setLoading(true);
     const results = await Promise.allSettled(KEYS.map((k) => api.get<any[]>(k.path)));
     const networkDown = results.some((r) => r.status === "rejected" && (r.reason as ApiError)?.network);
-    if (networkDown) {
-      setState(mockState());
+    if (networkDown && DEMO) {
+      setState(await mockState());
       setOffline(true);
       setLoading(false);
       return;
     }
+    // En producción se muestra lo que sí llegó y se avisa: una lista vacía por falta de conexión no
+    // debe confundirse con "no hay datos".
+    if (networkDown && typeof window !== "undefined") alert("No hay conexión con el servidor: algunos datos no se cargaron. Recarga la página en unos minutos.");
     const next = { ...EMPTY } as DataState;
     results.forEach((r, i) => {
       (next as any)[KEYS[i].key] = r.status === "fulfilled" ? r.value : [];
@@ -123,13 +142,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
     else setState(EMPTY);
   }, [ready, user, loadAll]);
 
+  // Recarga solo las listas que cambiaron (guardar un pago no vuelve a bajar flota, viajes ni planilla).
+  // Una lista que falla se deja como estaba; sin argumentos se recarga todo como al entrar.
+  const reload = useCallback(async (...listas: Lista[]) => {
+    if (!listas.length) return loadAll();
+    if (DEMO && (!getToken() || offline)) return; // modo demo: los datos son locales
+    const pedidas = KEYS.filter((k) => listas.includes(k.key));
+    const results = await Promise.allSettled(pedidas.map((k) => api.get<any[]>(k.path)));
+    setState((s) => {
+      const next = { ...s };
+      results.forEach((r, i) => { if (r.status === "fulfilled") (next as any)[pedidas[i].key] = r.value; });
+      return next;
+    });
+  }, [loadAll, offline]);
+
   const prepend = useCallback((key: keyof DataState, item: any) => {
     setState((s) => ({ ...s, [key]: [item, ...(s[key] as any[])] }));
   }, []);
 
   const add = useCallback(
     async (key: keyof DataState, path: string, body: any) => {
-      if (!getToken() || offline) {
+      if (DEMO && (!getToken() || offline)) {
         prepend(key, { ...body, id: newId() });
         return;
       }
@@ -138,13 +171,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
         prepend(key, created);
       } catch (e) {
         const err = e as ApiError;
-        if (err?.network) {
-          // Backend no disponible → refleja localmente (modo demo offline).
+        if (err?.network && DEMO) {
+          // Backend no disponible en desarrollo → se refleja localmente (modo demo).
           prepend(key, { ...body, id: newId() });
-        } else if (err?.status !== 401 && typeof window !== "undefined") {
-          // El backend respondió con un error (p. ej. placa duplicada): avisar y NO agregar.
-          // El 401 (sesión expirada) no se avisa: ya se está redirigiendo al login.
-          alert(err?.message || "No se pudo guardar el registro.");
+        } else {
+          // El backend respondió con un error (p. ej. placa duplicada) o no hay conexión: avisar y NO
+          // agregar. El 401 (sesión expirada) no se avisa: ya se está redirigiendo al login.
+          avisarRechazo(err, "No se pudo guardar el registro.");
         }
       }
     },
@@ -155,13 +188,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, [key]: (s[key] as any[]).map((it) => (it.id === id ? { ...it, ...body } : it)) }));
   }, []);
 
+  // Si el servidor rechaza el cambio, se avisa y la pantalla NO lo muestra como guardado (antes se
+  // aplicaba igual y quedaba a la vista algo que no se guardó). Sin conexión, igual: solo el modo
+  // demo de desarrollo lo refleja localmente.
   const updateItem = useCallback(
     async (key: keyof DataState, path: string, id: string, body: any) => {
-      if (!getToken() || offline) { patchLocal(key, id, body); return; }
+      if (DEMO && (!getToken() || offline)) { patchLocal(key, id, body); return; }
       try {
         const updated = await api.patch<any>(`${path}/${id}`, body);
         setState((s) => ({ ...s, [key]: (s[key] as any[]).map((it) => (it.id === id ? updated : it)) }));
-      } catch { patchLocal(key, id, body); }
+      } catch (e) {
+        if ((e as ApiError)?.network && DEMO) patchLocal(key, id, body);
+        else avisarRechazo(e, "No se pudo guardar el cambio.");
+      }
     },
     [offline, patchLocal],
   );
@@ -169,8 +208,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const removeItem = useCallback(
     async (key: keyof DataState, path: string, id: string) => {
       const del = () => setState((s) => ({ ...s, [key]: (s[key] as any[]).filter((it) => it.id !== id) }));
-      if (!getToken() || offline) { del(); return; }
-      try { await api.del(`${path}/${id}`); del(); } catch { del(); }
+      if (DEMO && (!getToken() || offline)) { del(); return; }
+      try { await api.del(`${path}/${id}`); del(); }
+      catch (e) {
+        if ((e as ApiError)?.network && DEMO) del();
+        else avisarRechazo(e, "No se pudo eliminar el registro.");
+      }
     },
     [offline],
   );
@@ -205,7 +248,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     addEmpleado: (e) => add("empleados", "/empleados", e),
     addUsuario: (u) => add("usuarios", "/usuarios", u),
     addCombustible: (c) => add("combustible", "/combustible", c),
-    reload: loadAll,
+    reload,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

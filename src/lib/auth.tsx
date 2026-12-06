@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { USUARIOS, SEDES_DEMO } from "./mock-data";
 import { apiLogin, apiCambiarSede, setToken, clearToken, ApiError, type Sede } from "./api";
 import type { Usuario } from "./types";
 
@@ -18,6 +17,7 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 const USER_KEY = "ft_user";
+const SIN_CONEXION = "No hay conexión con el servidor. Revisa tu internet e inténtalo en unos minutos.";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SafeUser | null>(null);
@@ -52,20 +52,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (e) {
       const err = e as ApiError;
-      // Si el backend no responde, permitir demo offline con usuarios mock.
+      // Sin backend, el modo demo con usuarios de prueba existe solo en desarrollo. El import va
+      // dentro del if para que el build de producción lo elimine: ahí solo se avisa que no hay conexión.
       if (err.network) {
-        const found = USUARIOS.find(
-          (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password,
-        );
-        if (found) {
-          setOffline(true);
-          clearToken();
-          const sede = SEDES_DEMO.find((s) => s.id === sedeId || s.codigo === sedeId) ?? SEDES_DEMO[0];
-          const { password: _pw, ...safe } = found;
-          persist({ ...safe, sede });
-          return { ok: true };
+        if (process.env.NODE_ENV !== "production") {
+          const { USUARIOS, SEDES_DEMO } = await import("./mock-data");
+          const found = USUARIOS.find(
+            (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password,
+          );
+          if (found) {
+            setOffline(true);
+            clearToken();
+            const sede = SEDES_DEMO.find((s) => s.id === sedeId || s.codigo === sedeId) ?? SEDES_DEMO[0];
+            const { password: _pw, ...safe } = found;
+            persist({ ...safe, sede });
+            return { ok: true };
+          }
+          return { ok: false, error: "No hay conexión con el servidor y las credenciales no coinciden con el modo demo." };
         }
-        return { ok: false, error: "No hay conexión con el servidor y las credenciales no coinciden con el modo demo." };
+        return { ok: false, error: SIN_CONEXION };
       }
       return { ok: false, error: err.message || "No se pudo iniciar sesión." };
     }
@@ -80,10 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (e) {
       const err = e as ApiError;
-      // Sin backend (demo offline): cambiar la sede localmente.
+      // Sin backend: en desarrollo (modo demo) se cambia la sede localmente; en producción se avisa.
       if (err.network) {
-        const sede = SEDES_DEMO.find((s) => s.id === sedeId || s.codigo === sedeId);
-        if (sede && user) { persist({ ...user, sede }); return { ok: true }; }
+        if (process.env.NODE_ENV !== "production") {
+          const { SEDES_DEMO } = await import("./mock-data");
+          const sede = SEDES_DEMO.find((s) => s.id === sedeId || s.codigo === sedeId);
+          if (sede && user) { persist({ ...user, sede }); return { ok: true }; }
+        }
+        return { ok: false, error: SIN_CONEXION };
       }
       return { ok: false, error: err.message || "No se pudo cambiar de sede." };
     }

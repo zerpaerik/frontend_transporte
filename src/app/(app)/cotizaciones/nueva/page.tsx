@@ -4,10 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { apiClientes, apiCotizaciones, apiPuertos, apiTipos, apiComisiones, type Cliente, type Cotizacion, type CotizacionInput, type CotizacionItem } from "@/lib/api";
+import { apiClientes, apiCotizaciones, apiPuertos, apiTipos, apiComisiones, type CamposIa, type Cliente, type Cotizacion, type CotizacionInput, type CotizacionItem, type RespuestaCotizacionIa } from "@/lib/api";
 import { dinero, hoyPeru } from "@/lib/format";
 import { marcaSede } from "@/lib/sedes";
+import { registrarResultadoIa } from "@/lib/ia";
+import { camposAplicados, camposFinales, itemVacio, itemsDePropuesta } from "@/lib/cotizacion-ia";
 import { CotizacionDoc, totalesCotizacion, type CotizacionDocData } from "@/components/CotizacionDoc";
+import { RedactarCotizacion } from "@/components/RedactarCotizacion";
+import { MarcaIa } from "@/components/LeerConIa";
 
 const inp = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 const lbl = "mb-1 block text-sm font-medium text-slate-700";
@@ -72,6 +76,9 @@ export default function NuevaCotizacionPage() {
   const [tipos, setTipos] = useState<string[]>(["IMPO", "EXPO"]);
   const [puertos, setPuertos] = useState<string[]>([]);
   const [distritos, setDistritos] = useState<string[]>([]);
+  // Propuestas de la IA usadas aquí: qué ítems agregó cada una y qué campos llenó (para medirlas al guardar).
+  const [propuestasIa, setPropuestasIa] = useState<{ id: string; claves: number[]; aplicados: CamposIa }[]>([]);
+  const [faltantesIa, setFaltantesIa] = useState<string[]>([]);
 
   // Carga una cotización existente en el formulario (editar o duplicar).
   function cargar(c: Cotizacion, duplicar: boolean) {
@@ -137,6 +144,24 @@ export default function NuevaCotizacionPage() {
     if (c) { setClienteRuc(c.ruc || ""); setClienteDireccion(c.direccion || ""); }
   }
 
+  // Servicios que la IA ordenó a partir del mensaje del cliente: reemplazan el ítem vacío inicial (si
+  // sigue vacío) o se suman a los que ya hay, con precio 0 para que la persona lo complete.
+  function usarPropuesta(r: RespuestaCotizacionIa) {
+    if (!r.propuesta?.servicios.length) return;
+    const campos = itemsDePropuesta(r.propuesta.servicios, { puertos, destinos: distritos });
+    const nuevos = campos.map((c) => {
+      const n = { ...nuevoItem(), ...c };
+      return { ...n, descripcion: descripcionAuto(n) };
+    });
+    setItems((xs) => [...xs.filter((x) => !itemVacio(x)), ...nuevos]);
+    setPropuestasIa((ps) => [...ps, { id: r.id, claves: nuevos.map((n) => n._k), aplicados: camposAplicados(campos) }]);
+    setFaltantesIa(r.propuesta.faltantes);
+    if (r.cliente && !cliente.trim()) {
+      setCliente(r.cliente.nombre); setClienteRuc(r.cliente.ruc); setClienteDireccion(r.cliente.direccion);
+    }
+  }
+  const deIa = new Set(propuestasIa.flatMap((p) => p.claves));
+
   function setItem(k: number, cambios: Partial<ItemForm>) {
     setItems((xs) => xs.map((i) => {
       if (i._k !== k) return i;
@@ -169,6 +194,9 @@ export default function NuevaCotizacionPage() {
     setGuardando(true);
     try {
       const c = editId ? await apiCotizaciones.update(editId, body) : await apiCotizaciones.create(body);
+      for (const p of propuestasIa) {
+        registrarResultadoIa(p.id, "aceptada", p.aplicados, camposFinales(p.aplicados, p.claves.map((k) => items.find((i) => i._k === k))));
+      }
       router.push(`/cotizaciones?abrir=${c.id}`);
     } catch (e) {
       setError((e as Error).message || "No se pudo guardar.");
@@ -221,8 +249,20 @@ export default function NuevaCotizacionPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Servicios cotizados</h2>
-              <button onClick={() => setItems((xs) => [...xs, nuevoItem()])} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600"><Plus size={15} /> Agregar ítem</button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <RedactarCotizacion cotizacionId={editId ?? undefined} onUsar={usarPropuesta} />
+                <button onClick={() => setItems((xs) => [...xs, nuevoItem()])} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600"><Plus size={15} /> Agregar ítem</button>
+              </div>
             </div>
+            {faltantesIa.length ? (
+              <div className="mb-4 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-sm text-violet-900">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="font-semibold">Para completar la cotización, consulta al cliente:</span>
+                  <button onClick={() => setFaltantesIa([])} title="Ocultar" className="rounded-md p-0.5 text-violet-400 hover:bg-violet-100 hover:text-violet-700"><X size={14} /></button>
+                </div>
+                <ul className="mt-1 list-disc pl-5">{faltantesIa.map((f) => <li key={f}>{f}</li>)}</ul>
+              </div>
+            ) : null}
             <div className="space-y-4">
               {items.map((i, idx) => {
                 const totalItem = (Number(i.cantidad) || 0) * (Number(i.precio) || 0) * (1 - (Number(i.descuento) || 0) / 100);
@@ -230,7 +270,7 @@ export default function NuevaCotizacionPage() {
                 return (
                   <div key={i._k} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                     <div className="mb-3 flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Ítem {idx + 1}</span>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Ítem {idx + 1}<MarcaIa visible={deIa.has(i._k)} /></span>
                       {items.length > 1 ? <button onClick={() => setItems((xs) => xs.filter((x) => x._k !== i._k))} title="Quitar ítem" className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button> : null}
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

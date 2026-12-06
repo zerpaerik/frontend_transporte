@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { Plus, Fuel, Gauge, Droplet, Pencil, Trash2 } from "lucide-react";
 import { PageHeader, StatCard, Badge } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
-import { FormModal, type Field, type FormValues } from "@/components/FormModal";
+import { FormModal, type Field, type FormValues, type LectorIa } from "@/components/FormModal";
 import { useData } from "@/lib/store";
+import { valoresCombustible } from "@/lib/lecturas-ia";
 import { soles, fecha } from "@/lib/format";
 import type { Combustible } from "@/lib/types";
 
@@ -53,6 +54,8 @@ export default function CombustiblePage() {
 
   const placas = vehiculos.map((v) => v.placa);
   const calc = useMemo(() => calcular(combustible), [combustible]);
+  // El voucher del grifo llena la carga; la placa se busca en la flota.
+  const lectorVoucher: LectorIa = { tipo: "voucher_combustible", etiqueta: "Leer voucher con IA", aplicar: (c, actuales) => valoresCombustible(c, placas, actuales) };
 
   const totalGal = combustible.reduce((s, c) => s + c.galones, 0);
   const totalGasto = combustible.reduce((s, c) => s + c.monto, 0);
@@ -124,7 +127,7 @@ export default function CombustiblePage() {
         <Gauge size={12} /> El rendimiento se calcula como (km recorridos desde la carga anterior) ÷ galones. La primera carga de cada vehículo no tiene rendimiento porque no hay dato previo.
       </p>
 
-      <FormModal open={open} title="Nueva carga de combustible" subtitle="Registra el abastecimiento con el kilometraje del odómetro y los galones." fields={fieldsFor(placas)} onSubmit={guardar} onClose={() => setOpen(false)} />
+      <FormModal open={open} title="Nueva carga de combustible" subtitle="Registra el abastecimiento con el kilometraje del odómetro y los galones." fields={fieldsFor(placas)} onSubmit={guardar} onClose={() => setOpen(false)} lectorIa={lectorVoucher} />
       {edit ? <FormModal open title={`Editar carga — ${edit.placa}`} subtitle="Corrige los datos del abastecimiento." fields={fieldsFor(placas, edit)} submitLabel="Guardar cambios" onSubmit={guardarEdit} onClose={() => setEdit(null)} /> : null}
     </div>
   );

@@ -7,6 +7,8 @@ import { PageHeader, StatCard, Badge } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
 import { apiGre, apiEmisor, downloadBase64, type GuiaTransportista, type EmisorRespuesta } from "@/lib/api";
 import { fecha } from "@/lib/format";
+import { ExplicarRechazo } from "@/components/ExplicarRechazo";
+import { NOTAS_GRE } from "@/lib/lecturas-ia";
 
 type Tone = "gray" | "amber" | "green" | "blue" | "red";
 const ESTADO: Record<string, { label: string; tone: Tone }> = {
@@ -144,6 +146,7 @@ function GreDetalleModal({ g, onClose, onChanged, onEditar }: { g: GuiaTransport
           <Dato k="Traslado" v={g.fechaTraslado ? fecha(g.fechaTraslado) : "—"} />
           {g.hash ? <Dato k="Hash" v={<span className="tabular text-xs">{g.hash}</span>} /> : null}
           {g.sunatDescripcion ? <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{g.sunatDescripcion}</div> : null}
+          <ExplicarRechazo documento="guia" id={g.id} estadoDocumento={g.estadoDocumento || ""} mensaje={g.sunatDescripcion || ""} notasDelSistema={NOTAS_GRE} />
           {editable ? <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{emitido ? "Guía rechazada por SUNAT: corrige los datos y vuelve a emitir." : "Esta guía aún no se emite. Ábrela para completar los datos y emitirla."}</div> : null}
         </div>
 

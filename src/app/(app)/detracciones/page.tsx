@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Landmark, Users, Building2, CheckCircle2, X, Save, Trash2, TriangleAlert, FileDown, FileText } from "lucide-react";
+import { Landmark, Users, Building2, CheckCircle2, X, Save, Trash2, TriangleAlert, FileDown, FileText, Sparkles } from "lucide-react";
 import { PageHeader, StatCard, Badge } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
+import { LeerConIa, MarcaIa } from "@/components/LeerConIa";
 import { useData } from "@/lib/store";
-import { apiCobranzas, apiDetracciones, downloadBase64, type DetraccionLote } from "@/lib/api";
+import { apiCobranzas, apiDetracciones, downloadBase64, type CamposIa, type DetraccionLote, type LecturaIa } from "@/lib/api";
+import { mismoValor, registrarResultadoIa } from "@/lib/ia";
+import { revisarConstancia } from "@/lib/lecturas-ia";
 import { dinero, fecha, fechaISO, hoyPeru, soles } from "@/lib/format";
 import { totalDe, detraccionDe, aDepositarSoles, responsableDe, etiquetaResponsable, detraccionDepositada, notasCreditoPorFactura, notasDe, anuladaPorNc, docDe, type Responsable } from "@/lib/detraccion";
 import type { Factura } from "@/lib/types";
@@ -142,7 +145,7 @@ export default function DetraccionesPage() {
       </div>
 
       {vista === "lotes" ? (
-        <LotesTabla lotes={lotes} onChanged={async () => { await cargarLotes(); await reload(); }} />
+        <LotesTabla lotes={lotes} onChanged={async () => { await cargarLotes(); await reload("facturas"); }} />
       ) : (
       <DataTable
         title={vista === "pendientes" ? "Detracciones por depositar" : "Detracciones depositadas"}
@@ -167,10 +170,10 @@ export default function DetraccionesPage() {
         <GenerarLoteModal
           candidatas={pendientes.filter((f) => !f.detraccionLote)}
           onClose={() => setGenerar(false)}
-          onDone={async () => { setGenerar(false); setVista("lotes"); await cargarLotes(); await reload(); }}
+          onDone={async () => { setGenerar(false); setVista("lotes"); await cargarLotes(); await reload("facturas"); }}
         />
       ) : null}
-      {sel ? <DetraccionModal f={sel} todas={sujetas} notasCredito={notasDe(sel, notas).map(docDe)} anulada={anulada(sel)} onClose={() => setSelId(null)} onChanged={reload} /> : null}
+      {sel ? <DetraccionModal f={sel} todas={sujetas} notasCredito={notasDe(sel, notas).map(docDe)} anulada={anulada(sel)} onClose={() => setSelId(null)} onChanged={() => reload("facturas")} /> : null}
     </div>
   );
 }
@@ -187,6 +190,26 @@ function DetraccionModal({ f, todas, notasCredito, anulada, onClose, onChanged }
   const [numero, setNumero] = useState(f.detraccionNumero || "");
   const [monto, setMonto] = useState(depositada ? String(f.detraccionMonto || "") : aDepositar ? String(aDepositar) : "");
   const [busy, setBusy] = useState(false);
+  // Constancia leída con IA: lo que llenó, lo que había antes (para descartar) y lo que no coincide.
+  const [ia, setIa] = useState<{ id: string; aplicados: CamposIa; antes: { fechaDep: string; monto: string; numero: string }; avisos: string[] } | null>(null);
+  const enIa = (campo: string, valor: unknown) => !!ia && campo in ia.aplicados && mismoValor(ia.aplicados[campo], valor);
+
+  function aplicarLectura(lectura: LecturaIa) {
+    const c = lectura.campos;
+    if (!lectura.id || !Object.keys(c).length) return; // nada que aplicar: el aviso dice que se complete a mano
+    const aplicados: CamposIa = {};
+    const antes = { fechaDep, monto, numero };
+    if (typeof c.fecha === "string") { setFechaDep(c.fecha); aplicados.fecha = c.fecha; }
+    if (typeof c.monto === "number") { setMonto(String(c.monto)); aplicados.monto = c.monto; }
+    if (typeof c.numeroConstancia === "string") { setNumero(c.numeroConstancia); aplicados.numero = c.numeroConstancia; }
+    setIa({ id: lectura.id, aplicados, antes, avisos: revisarConstancia(c, f) });
+  }
+  function descartarLectura() {
+    if (!ia) return;
+    setFechaDep(ia.antes.fechaDep); setMonto(ia.antes.monto); setNumero(ia.antes.numero);
+    registrarResultadoIa(ia.id, "descartada", ia.aplicados);
+    setIa(null);
+  }
 
   const montoNum = Math.round((Number(String(monto).replace(",", ".")) || 0) * 100) / 100;
   const numeroLimpio = numero.trim();
@@ -206,7 +229,12 @@ function DetraccionModal({ f, todas, notasCredito, anulada, onClose, onChanged }
       Object.assign(body, { numero: "", fecha: null, monto: 0 });
     }
     setBusy(true);
-    try { await apiCobranzas.detraccion(f.id, body); await onChanged(); onClose(); }
+    try {
+      await apiCobranzas.detraccion(f.id, body);
+      // Se mide cuántos de los datos que llenó la IA terminaron corregidos.
+      if (ia) registrarResultadoIa(ia.id, "aceptada", ia.aplicados, { fecha: fechaDep, monto: montoNum, numero: numeroLimpio });
+      await onChanged(); onClose();
+    }
     catch (e) { alert((e as Error).message || "No se pudo guardar la detracción."); }
     finally { setBusy(false); }
   }
@@ -259,9 +287,20 @@ function DetraccionModal({ f, todas, notasCredito, anulada, onClose, onChanged }
           <div className="mt-4 rounded-xl border border-slate-200 p-4">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Depósito</div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Fecha</span><input type="date" className={inp} value={fechaDep} onChange={(e) => setFechaDep(e.target.value)} /></label>
-              <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Monto (S/)</span><input type="number" step="0.01" min="0" className={`${inp} tabular`} value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
-              <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">N° de detracción (constancia de depósito)</span><input className={`${inp} tabular`} value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ej. 123456789" /></label>
+              {!ia ? <LeerConIa tipo="constancia_detraccion" entidadId={f.id} etiqueta="Leer constancia con IA" onLeido={aplicarLectura} className="sm:col-span-2" /> : null}
+              {ia ? (
+                <div className="flex items-start gap-2 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800 ring-1 ring-inset ring-violet-200 sm:col-span-2">
+                  <Sparkles size={14} className="mt-0.5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <b>Leído por la IA:</b> revisa los campos marcados antes de guardar.
+                    {ia.avisos.map((a) => <span key={a} className="mt-1 block font-semibold text-amber-700">{a}</span>)}
+                  </div>
+                  <button type="button" onClick={descartarLectura} className="shrink-0 font-semibold underline hover:text-violet-950">Descartar</button>
+                </div>
+              ) : null}
+              <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Fecha<MarcaIa visible={enIa("fecha", fechaDep)} /></span><input type="date" className={inp} value={fechaDep} onChange={(e) => setFechaDep(e.target.value)} /></label>
+              <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Monto (S/)<MarcaIa visible={enIa("monto", monto)} /></span><input type="number" step="0.01" min="0" className={`${inp} tabular`} value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
+              <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">N° de detracción (constancia de depósito)<MarcaIa visible={enIa("numero", numero)} /></span><input className={`${inp} tabular`} value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ej. 123456789" /></label>
             </div>
             {!numeroLimpio && !depositada ? <p className="mt-2 text-xs text-slate-400">Déjalo en blanco si todavía no se deposita: se guarda solo a quién le corresponde.</p> : null}
             {montoDistinto ? (
