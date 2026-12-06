@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { LogIn, ShieldCheck, ChevronLeft, Building2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { homeFor } from "@/lib/nav";
-import { SEDES_DEMO } from "@/lib/mock-data";
 import { apiGetSedes, type Sede } from "@/lib/api";
 import { LOGO } from "@/lib/sedes";
 
@@ -21,6 +20,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [expirado, setExpirado] = useState(false);
+  const [sinServidor, setSinServidor] = useState(false);
 
   useEffect(() => {
     if (ready && user) router.replace(homeFor(user.rol));
@@ -30,9 +30,21 @@ export default function LoginPage() {
     try { setExpirado(new URLSearchParams(window.location.search).get("expirado") === "1"); } catch { /* ignore */ }
   }, []);
 
-  useEffect(() => {
-    apiGetSedes().then(setSedes).catch(() => setSedes(SEDES_DEMO));
-  }, []);
+  // Sin servidor, las empresas de prueba solo se ofrecen en desarrollo (modo demo).
+  async function cargarSedes() {
+    setSinServidor(false);
+    try {
+      setSedes(await apiGetSedes());
+    } catch {
+      if (process.env.NODE_ENV !== "production") {
+        const { SEDES_DEMO } = await import("@/lib/mock-data");
+        setSedes(SEDES_DEMO);
+        return;
+      }
+      setSinServidor(true);
+    }
+  }
+  useEffect(() => { cargarSedes(); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -99,7 +111,12 @@ export default function LoginPage() {
                     </span>
                   </button>
                 ))}
-                {sedes.length === 0 ? <p className="text-sm text-slate-400">Cargando empresas…</p> : null}
+                {sinServidor ? (
+                  <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-inset ring-rose-200">
+                    No hay conexión con el servidor.{" "}
+                    <button type="button" onClick={cargarSedes} className="font-semibold underline">Reintentar</button>
+                  </div>
+                ) : sedes.length === 0 ? <p className="text-sm text-slate-400">Cargando empresas…</p> : null}
               </div>
             </>
           ) : (
