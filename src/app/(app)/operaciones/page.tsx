@@ -5,7 +5,7 @@ import { Plus, Container, ArrowDownToLine, ArrowUpFromLine, Settings2, FileText,
 import Link from "next/link";
 import { PageHeader, StatCard, Badge } from "@/components/ui";
 import { DataTable, type Column, type Filter } from "@/components/DataTable";
-import { FormModal, type Field, type FormValues } from "@/components/FormModal";
+import { FormModal, type Field, type FormValues, type LectorIa } from "@/components/FormModal";
 import { TicketViaje } from "@/components/TicketViaje";
 import { DetalleViaje } from "@/components/DetalleViaje";
 import { GuiaModal } from "@/components/GuiaModal";
@@ -14,7 +14,11 @@ import { useAuth } from "@/lib/auth";
 import { apiTipos, apiClientes, apiPuertos, apiComisiones } from "@/lib/api";
 import { fecha, diasRestantes, soles, dinero, DEVOLUCION_POR_CONFIRMAR, devolucionPendiente } from "@/lib/format";
 import { revisarDestino } from "@/lib/destinos";
+import { valoresViaje } from "@/lib/lecturas-ia";
 import type { EstadoViaje, Viaje } from "@/lib/types";
+
+// La cita de retiro del terminal o la guía de remisión llenan contenedor, tamaño, hora de cita y N° de guía.
+const LECTOR_CITA_GUIA: LectorIa = { tipo: "cita_guia", etiqueta: "Leer cita o guía con IA", aplicar: (c) => valoresViaje(c) };
 
 // Opción del select de carreta para escribir una placa alquilada (fuera de la flota).
 const ALQ_CARRETA = "Alquilada (otra placa)";
@@ -344,7 +348,7 @@ export default function OperacionesPage() {
         }
       />
 
-      <FormModal open={open} title="Nuevo viaje / despacho" subtitle="En carga suelta, origen y punto de devolución se escriben libremente." fields={(vals) => buildFields(vals)} onSubmit={guardar} onClose={() => setOpen(false)} />
+      <FormModal open={open} title="Nuevo viaje / despacho" subtitle="En carga suelta, origen y punto de devolución se escriben libremente." fields={(vals) => buildFields(vals)} onSubmit={guardar} onClose={() => setOpen(false)} lectorIa={LECTOR_CITA_GUIA} />
 
       {editViaje ? (
         <FormModal
@@ -355,6 +359,7 @@ export default function OperacionesPage() {
           submitLabel="Guardar cambios"
           onSubmit={guardarEdit}
           onClose={() => setEditViaje(null)}
+          lectorIa={LECTOR_CITA_GUIA}
         />
       ) : null}
 

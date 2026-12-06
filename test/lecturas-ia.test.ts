@@ -1,0 +1,65 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { placaDeFlota, valoresCombustible, valoresViaje } from "../src/lib/lecturas-ia";
+
+const FLOTA = ["ABC-123", "D4F-567", "XYZ-900"];
+
+describe("Voucher de combustible → carga", () => {
+  it("la placa leída se busca en la flota sin importar guiones ni espacios", () => {
+    assert.equal(placaDeFlota("abc 123", FLOTA), "ABC-123");
+    assert.equal(placaDeFlota("D4F567", FLOTA), "D4F-567");
+    assert.equal(placaDeFlota("QQQ-111", FLOTA), "");
+    assert.equal(placaDeFlota(undefined, FLOTA), "");
+  });
+
+  it("llena los campos del formulario con lo leído", () => {
+    const r = valoresCombustible({
+      fecha: "2026-12-04", placa: "ABC123", galones: 40.5, monto: 680.4, tipoCombustible: "Diésel",
+      kilometraje: 152340, tipoPago: "Crédito", grifo: "Grifo Los Andes", numeroVoucher: "B001-4567",
+    }, FLOTA);
+    assert.deepEqual(r.valores, {
+      fecha: "2026-12-04", placa: "ABC-123", tipoCombustible: "Diésel", kilometraje: "152340",
+      galones: "40.5", monto: "680.4", tipoPago: "Crédito", observacion: "Grifo Los Andes · voucher B001-4567",
+    });
+    assert.deepEqual(r.avisos, []);
+  });
+
+  it("una placa fuera de la flota no se llena: se avisa para elegirla a mano", () => {
+    const r = valoresCombustible({ placa: "QQQ-111", galones: 10, monto: 170 }, FLOTA);
+    assert.equal(r.valores.placa, undefined);
+    assert.match(r.avisos[0], /QQQ-111.*no está en la flota/);
+  });
+
+  it("si el precio por galón no es razonable, se pide revisar galones y monto", () => {
+    assert.match(valoresCombustible({ galones: 4, monto: 680 }, FLOTA).avisos[0], /S\/ 170\.00/);
+    assert.match(valoresCombustible({ galones: 400, monto: 680 }, FLOTA).avisos[0], /S\/ 1\.70/);
+    assert.deepEqual(valoresCombustible({ galones: 40, monto: 680 }, FLOTA).avisos, []);
+  });
+
+  it("no pisa una observación que la persona ya escribió", () => {
+    const r = valoresCombustible({ grifo: "Grifo Los Andes" }, FLOTA, { observacion: "Carga de emergencia" });
+    assert.equal(r.valores.observacion, undefined);
+    assert.equal(valoresCombustible({ grifo: "Grifo Los Andes" }, FLOTA, { observacion: "  " }).valores.observacion, "Grifo Los Andes");
+  });
+
+  it("los ceros y lo que no se leyó no se aplican (GNV sin galones, voucher en dólares sin monto)", () => {
+    const r = valoresCombustible({ tipoCombustible: "GNV", galones: 0, monto: 0 }, FLOTA);
+    assert.deepEqual(r.valores, { tipoCombustible: "GNV" });
+  });
+});
+
+describe("Cita o guía → viaje", () => {
+  it("cita de retiro: contenedor, tamaño y hora", () => {
+    assert.deepEqual(valoresViaje({ tipoDocumento: "cita", contenedor: "CSQU3054383", tamanio: "40' HC", horaCita: "07:30" }).valores,
+      { contenedor: "CSQU3054383", tamanio: "40' HC", horaCita: "07:30" });
+  });
+
+  it("cada guía va a su campo: remitente o transportista", () => {
+    assert.deepEqual(valoresViaje({ guiaRemitente: "T001-123" }).valores, { greRemitente: "T001-123" });
+    assert.deepEqual(valoresViaje({ guiaTransportista: "V001-45" }).valores, { greTransporte: "V001-45" });
+  });
+
+  it("sin datos leídos no cambia nada", () => {
+    assert.deepEqual(valoresViaje({}), { valores: {}, avisos: [] });
+  });
+});

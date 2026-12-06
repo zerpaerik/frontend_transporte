@@ -613,8 +613,12 @@ export const apiCotizaciones = {
   remove: (id: string) => api.del<{ ok: boolean }>(`/cotizaciones/${id}`),
 };
 
-// ── Lectura de documentos con IA (piloto): la IA propone campos y la persona los revisa ──
-export type TipoDocumentoIa = "comprobante_pago" | "vencimiento_documento";
+// ── IA en los formularios: la IA propone campos y la persona los revisa ──
+export type TipoDocumentoIa =
+  | "comprobante_pago" // Cobranzas
+  | "vencimiento_documento" // Conductores y Flota
+  | "cita_guia" // Operaciones
+  | "voucher_combustible"; // Combustible
 export type CamposIa = Record<string, string | number>;
 // id vacío y campos vacíos = la IA no leyó nada (apagada, sin cuota, ilegible): el aviso dice qué hacer.
 export interface LecturaIa { id: string; campos: CamposIa; aviso: string }
