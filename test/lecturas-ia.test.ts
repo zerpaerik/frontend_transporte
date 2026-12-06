@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { placaDeFlota, valoresCombustible, valoresViaje } from "../src/lib/lecturas-ia";
+import { placaDeFlota, valoresCombustible, valoresViaje, revisarConstancia } from "../src/lib/lecturas-ia";
 
 const FLOTA = ["ABC-123", "D4F-567", "XYZ-900"];
 
@@ -61,5 +61,26 @@ describe("Cita o guía → viaje", () => {
 
   it("sin datos leídos no cambia nada", () => {
     assert.deepEqual(valoresViaje({}), { valores: {}, avisos: [] });
+  });
+});
+
+describe("Constancia de detracción frente a la factura", () => {
+  const f = { serie: "F001", correlativo: "00000123", ruc: "20100047218", codDetraccion: "027" };
+
+  it("si todo coincide no hay avisos", () => {
+    assert.deepEqual(revisarConstancia({ comprobante: "F001-123", rucAdquiriente: "20100047218", codigoBienServicio: "027" }, f), []);
+  });
+
+  it("avisa si la constancia es de otro comprobante, otro cliente u otro código", () => {
+    const avisos = revisarConstancia({ comprobante: "F001-124", rucAdquiriente: "20512345678", codigoBienServicio: "037" }, f);
+    assert.equal(avisos.length, 3);
+    assert.match(avisos[0], /F001-124, no de F001-123/);
+    assert.match(avisos[1], /20512345678/);
+    assert.match(avisos[2], /037.*027/);
+  });
+
+  it("lo que la IA no leyó no genera avisos", () => {
+    assert.deepEqual(revisarConstancia({}, f), []);
+    assert.deepEqual(revisarConstancia({ comprobante: "F001-9" }, { serie: "F001" }), []); // factura aún sin número
   });
 });

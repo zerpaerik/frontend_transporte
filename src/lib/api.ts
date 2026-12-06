@@ -617,6 +617,7 @@ export const apiCotizaciones = {
 export type TipoDocumentoIa =
   | "comprobante_pago" // Cobranzas
   | "vencimiento_documento" // Conductores y Flota
+  | "constancia_detraccion" // Detracciones
   | "cita_guia" // Operaciones
   | "voucher_combustible"; // Combustible
 export type CamposIa = Record<string, string | number>;

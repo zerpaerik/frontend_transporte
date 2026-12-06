@@ -52,3 +52,20 @@ export function valoresViaje(c: CamposIa): Aplicacion {
     avisos: [],
   };
 }
+
+/** Constancia de detracción frente a la factura: lo que no coincide se avisa (no bloquea). */
+export function revisarConstancia(c: CamposIa, f: { serie: string; correlativo?: string; ruc?: string; codDetraccion?: string }): string[] {
+  const avisos: string[] = [];
+  const comprobante = texto(c.comprobante);
+  const numero = Number(f.correlativo || 0);
+  if (comprobante && numero && comprobante !== `${f.serie}-${numero}`) {
+    avisos.push(`La constancia es del comprobante ${comprobante}, no de ${f.serie}-${numero}.`);
+  }
+  const ruc = texto(c.rucAdquiriente);
+  if (ruc && f.ruc?.trim() && ruc !== f.ruc.trim()) avisos.push(`El RUC del cliente en la constancia (${ruc}) no es el de la factura (${f.ruc.trim()}).`);
+  const codigo = texto(c.codigoBienServicio);
+  if (codigo && f.codDetraccion && codigo !== f.codDetraccion) {
+    avisos.push(`El código de detracción de la constancia (${codigo}) no es el de la factura (${f.codDetraccion}).`);
+  }
+  return avisos;
+}
