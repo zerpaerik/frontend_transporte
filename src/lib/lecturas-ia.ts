@@ -69,3 +69,15 @@ export function revisarConstancia(c: CamposIa, f: { serie: string; correlativo?:
   }
   return avisos;
 }
+
+// Notas que el propio sistema guarda en una guía mientras no hay respuesta de MiFact (igual que en el
+// backend, src/guias/notas-gre.ts): no son rechazos.
+export const NOTAS_GRE = ["Enviando a MiFact…", "Sin confirmar: no llegó la respuesta de MiFact. Consulta su estado."];
+
+/** Hay un rechazo u observación que explicar: 104, 103 o el error de MiFact (sin estado). */
+export function tieneRechazo(estadoDocumento: string, descripcion: string, notasDelSistema: string[] = []): boolean {
+  const d = (descripcion || "").trim();
+  if (!d) return false;
+  if (estadoDocumento === "104" || estadoDocumento === "103") return true;
+  return !estadoDocumento && !notasDelSistema.includes(d);
+}

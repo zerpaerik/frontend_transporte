@@ -613,7 +613,7 @@ export const apiCotizaciones = {
   remove: (id: string) => api.del<{ ok: boolean }>(`/cotizaciones/${id}`),
 };
 
-// ── IA en los formularios: la IA propone campos y la persona los revisa ──
+// ── IA en los formularios: la IA propone campos y la persona los revisa; explica rechazos de SUNAT ──
 export type TipoDocumentoIa =
   | "comprobante_pago" // Cobranzas
   | "vencimiento_documento" // Conductores y Flota
@@ -623,9 +623,14 @@ export type TipoDocumentoIa =
 export type CamposIa = Record<string, string | number>;
 // id vacío y campos vacíos = la IA no leyó nada (apagada, sin cuota, ilegible): el aviso dice qué hacer.
 export interface LecturaIa { id: string; campos: CamposIa; aviso: string }
+// Qué pasó, por qué, qué dato corregir (uno de la lista del formulario u "Otro") y cómo.
+export interface ExplicacionRechazo { resumen: string; causa: string; campo: string; pasos: string[] }
+export interface RespuestaRechazoIa { id: string; explicacion: ExplicacionRechazo | null; aviso: string }
 export const apiIa = {
   estado: () => api.get<{ habilitada: boolean; proveedor: string; modelo: string }>("/ia/estado"),
   leer: (b: { tipo: TipoDocumentoIa; mime: string; base64: string; entidadId?: string }) => api.post<LecturaIa>("/ia/leer-documento", b),
+  // El mensaje del rechazo lo toma el servidor del comprobante o la guía guardados.
+  explicarRechazo: (b: { documento: "factura" | "guia"; id: string }) => api.post<RespuestaRechazoIa>("/ia/explicar-rechazo", b),
   // Qué hizo la persona con la propuesta: los campos que llenó la IA y lo que finalmente se guardó.
   resultado: (id: string, b: { estado: "aceptada" | "descartada"; aplicados?: CamposIa; final?: CamposIa }) => api.patch<unknown>(`/ia/sugerencias/${id}`, b),
 };

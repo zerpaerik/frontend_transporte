@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { placaDeFlota, valoresCombustible, valoresViaje, revisarConstancia } from "../src/lib/lecturas-ia";
+import { placaDeFlota, valoresCombustible, valoresViaje, revisarConstancia, tieneRechazo, NOTAS_GRE } from "../src/lib/lecturas-ia";
 
 const FLOTA = ["ABC-123", "D4F-567", "XYZ-900"];
 
@@ -82,5 +82,26 @@ describe("Constancia de detracción frente a la factura", () => {
   it("lo que la IA no leyó no genera avisos", () => {
     assert.deepEqual(revisarConstancia({}, f), []);
     assert.deepEqual(revisarConstancia({ comprobante: "F001-9" }, { serie: "F001" }), []); // factura aún sin número
+  });
+});
+
+describe("Qué rechazo se puede explicar (igual que en el backend)", () => {
+  it("rechazado (104) u observado (103) con mensaje", () => {
+    assert.equal(tieneRechazo("104", "2800 - El dato ingresado en el tipo de documento no es válido"), true);
+    assert.equal(tieneRechazo("103", "4332 - El valor referencial no cuadra"), true);
+  });
+
+  it("sin mensaje no hay nada que explicar", () => {
+    assert.equal(tieneRechazo("104", ""), false);
+    assert.equal(tieneRechazo("", "   "), false);
+  });
+
+  it("aceptado, en proceso o anulado no se explica", () => {
+    for (const e of ["101", "102", "105", "108"]) assert.equal(tieneRechazo(e, "La Factura numero F001-1, ha sido aceptada"), false, e);
+  });
+
+  it("sin estado: el error de MiFact sí, las notas que deja el sistema no", () => {
+    assert.equal(tieneRechazo("", "El RUC del receptor no existe", NOTAS_GRE), true);
+    for (const nota of NOTAS_GRE) assert.equal(tieneRechazo("", ` ${nota} `, NOTAS_GRE), false, nota);
   });
 });
