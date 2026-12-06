@@ -139,7 +139,7 @@ export default function FacturacionPage() {
       />
 
       {revision ? <RevisionModal onClose={() => setRevision(false)} /> : null}
-      {sel ? <ComprobanteModal f={sel} listo={!!emisor?.integracionConfigurada && !!emisor?.config.activo} emisor={emisor?.config ?? null} cuentas={cuentas} onClose={() => setSelId(null)} onChanged={reload} onEdit={() => router.push(`/facturacion/nueva?id=${sel.id}`)} /> : null}
+      {sel ? <ComprobanteModal f={sel} listo={!!emisor?.integracionConfigurada && !!emisor?.config.activo} emisor={emisor?.config ?? null} cuentas={cuentas} onClose={() => setSelId(null)} onChanged={() => reload("facturas", "viajes")} onEdit={() => router.push(`/facturacion/nueva?id=${sel.id}`)} /> : null}
     </div>
   );
 }

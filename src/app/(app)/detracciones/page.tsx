@@ -142,7 +142,7 @@ export default function DetraccionesPage() {
       </div>
 
       {vista === "lotes" ? (
-        <LotesTabla lotes={lotes} onChanged={async () => { await cargarLotes(); await reload(); }} />
+        <LotesTabla lotes={lotes} onChanged={async () => { await cargarLotes(); await reload("facturas"); }} />
       ) : (
       <DataTable
         title={vista === "pendientes" ? "Detracciones por depositar" : "Detracciones depositadas"}
@@ -167,10 +167,10 @@ export default function DetraccionesPage() {
         <GenerarLoteModal
           candidatas={pendientes.filter((f) => !f.detraccionLote)}
           onClose={() => setGenerar(false)}
-          onDone={async () => { setGenerar(false); setVista("lotes"); await cargarLotes(); await reload(); }}
+          onDone={async () => { setGenerar(false); setVista("lotes"); await cargarLotes(); await reload("facturas"); }}
         />
       ) : null}
-      {sel ? <DetraccionModal f={sel} todas={sujetas} notasCredito={notasDe(sel, notas).map(docDe)} anulada={anulada(sel)} onClose={() => setSelId(null)} onChanged={reload} /> : null}
+      {sel ? <DetraccionModal f={sel} todas={sujetas} notasCredito={notasDe(sel, notas).map(docDe)} anulada={anulada(sel)} onClose={() => setSelId(null)} onChanged={() => reload("facturas")} /> : null}
     </div>
   );
 }

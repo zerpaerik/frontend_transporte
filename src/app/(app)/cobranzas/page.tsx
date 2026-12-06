@@ -163,7 +163,7 @@ export default function CobranzasPage() {
         rowActions={(f) => <button onClick={() => setSelId(f.id)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600">Gestionar</button>}
       />
 
-      {sel ? <CobroModal f={sel} notas={notas} porCobrar={pendientes} onElegir={setSelId} onClose={() => setSelId(null)} onChanged={reload} /> : null}
+      {sel ? <CobroModal f={sel} notas={notas} porCobrar={pendientes} onElegir={setSelId} onClose={() => setSelId(null)} onChanged={() => reload("facturas")} /> : null}
     </div>
   );
 }

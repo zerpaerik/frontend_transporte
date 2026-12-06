@@ -131,7 +131,7 @@ export default function NotaCreditoPage() {
       }
       const r = await apiFacturasE.emitir(id);
       const e = r.respuesta;
-      await reload();
+      await reload("facturas");
       alert(e.estado_documento === "102" ? `✅ Nota de crédito aceptada por SUNAT: ${e.sunat_description}` : `Estado ${e.estado_documento || "?"}: ${e.errors || e.sunat_description || "sin detalle"}`);
       router.push("/facturacion/nota-credito");
     } catch (e) {

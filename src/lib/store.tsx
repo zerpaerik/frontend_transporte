@@ -52,8 +52,11 @@ interface DataCtx extends DataState {
   removeNeumatico: (id: string) => Promise<void>;
   updateCombustible: (id: string, body: Partial<Combustible>) => Promise<void>;
   removeCombustible: (id: string) => Promise<void>;
-  reload: () => void;
+  // Vuelve a pedir al servidor solo las listas indicadas (p. ej. reload("facturas")); sin argumentos, todas.
+  reload: (...listas: Lista[]) => Promise<void>;
 }
+
+export type Lista = keyof DataState;
 
 const KEYS: { key: keyof DataState; path: string }[] = [
   { key: "vehiculos", path: "/vehiculos" },
@@ -128,6 +131,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (user) loadAll();
     else setState(EMPTY);
   }, [ready, user, loadAll]);
+
+  // Recarga solo las listas que cambiaron (guardar un pago no vuelve a bajar flota, viajes ni planilla).
+  // Una lista que falla se deja como estaba; sin argumentos se recarga todo como al entrar.
+  const reload = useCallback(async (...listas: Lista[]) => {
+    if (!listas.length) return loadAll();
+    if (!getToken() || offline) return; // modo demo: los datos son locales
+    const pedidas = KEYS.filter((k) => listas.includes(k.key));
+    const results = await Promise.allSettled(pedidas.map((k) => api.get<any[]>(k.path)));
+    setState((s) => {
+      const next = { ...s };
+      results.forEach((r, i) => { if (r.status === "fulfilled") (next as any)[pedidas[i].key] = r.value; });
+      return next;
+    });
+  }, [loadAll, offline]);
 
   const prepend = useCallback((key: keyof DataState, item: any) => {
     setState((s) => ({ ...s, [key]: [item, ...(s[key] as any[])] }));
@@ -221,7 +238,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     addEmpleado: (e) => add("empleados", "/empleados", e),
     addUsuario: (u) => add("usuarios", "/usuarios", u),
     addCombustible: (c) => add("combustible", "/combustible", c),
-    reload: loadAll,
+    reload,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

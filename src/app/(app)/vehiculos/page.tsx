@@ -153,7 +153,7 @@ export default function VehiculosPage() {
                     tieneFoto={v.tieneFoto}
                     version={v.updatedAt}
                     readOnly={readOnly}
-                    onUploaded={reload}
+                    onUploaded={() => reload("vehiculos")}
                     fallback={<Truck size={20} />}
                   />
                   <div>
@@ -243,7 +243,7 @@ export default function VehiculosPage() {
           documentos={(docVeh as any).documentos ?? []}
           readOnly={readOnly}
           onChanged={(u) => setDocVeh(u)}
-          onClose={() => { setDocVeh(null); reload(); }}
+          onClose={() => { setDocVeh(null); reload("vehiculos"); }}
         />
       ) : null}
     </div>

@@ -359,7 +359,7 @@ export default function NuevoComprobantePage() {
       };
       if (editId) {
         await apiFacturasE.actualizar(editId, body as Record<string, unknown>);
-        await reload();
+        await reload("facturas");
       } else {
         await addFactura(body);
       }
