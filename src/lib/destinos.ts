@@ -10,7 +10,7 @@ const sinTildes = (s?: string) => (s || "").normalize("NFD").replace(/\p{M}/gu, 
 export const claveTarifa = (s?: string) => sinTildes(s).trim().toUpperCase();
 
 const PALABRAS_VACIAS = new Set(["DE", "DEL", "LA", "LAS", "LOS", "EL", "Y"]);
-const palabras = (s?: string) =>
+export const palabras = (s?: string) =>
   sinTildes(s).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter((p) => p && !PALABRAS_VACIAS.has(p));
 
 function distancia(a: string, b: string): number {
@@ -29,7 +29,7 @@ function distancia(a: string, b: string): number {
 
 // Dos palabras se consideran iguales si son idénticas o, con 4 letras o más, difieren en un error de
 // tipeo (80 % de parecido). Las palabras cortas deben ser exactas: "ATE" no se confunde con otra.
-const parecidas = (a: string, b: string) =>
+export const parecidas = (a: string, b: string) =>
   a === b || (Math.min(a.length, b.length) >= 4 && 1 - distancia(a, b) / Math.max(a.length, b.length) >= 0.8);
 
 /** Parecido entre dos nombres de 0 a 1, sin importar el orden de las palabras, tildes ni artículos. */

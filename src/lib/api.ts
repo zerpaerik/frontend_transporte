@@ -631,11 +631,22 @@ export interface ServicioPropuestoIa { operacion: string; tamanio: string; tipoC
 export interface PropuestaCotizacionIa { servicios: ServicioPropuestoIa[]; faltantes: string[] }
 // cliente: reconocido en el catálogo por el RUC o el correo del mensaje (sin IA); null si no hay.
 export interface RespuestaCotizacionIa { id: string; propuesta: PropuestaCotizacionIa | null; cliente: { nombre: string; ruc: string; direccion: string } | null; aviso: string }
+// Pregunta del dashboard: la consulta del catálogo y sus parámetros. La respuesta la calcula la pantalla.
+export type ConsultaPregunta = "por_cobrar" | "facturado" | "viajes" | "combustible" | "documentos_por_vencer";
+export interface InterpretacionPregunta {
+  consulta: ConsultaPregunta;
+  cliente: string; // como lo escribió la persona
+  placa: string;
+  periodo: { desde: string; hasta: string; etiqueta: string } | null; // null = todas las fechas
+}
+export interface RespuestaPreguntaIa { id: string; interpretacion: InterpretacionPregunta | null; aviso: string }
 export const apiIa = {
   estado: () => api.get<{ habilitada: boolean; proveedor: string; modelo: string }>("/ia/estado"),
   leer: (b: { tipo: TipoDocumentoIa; mime: string; base64: string; entidadId?: string }) => api.post<LecturaIa>("/ia/leer-documento", b),
   // El mensaje del rechazo lo toma el servidor del comprobante o la guía guardados.
   explicarRechazo: (b: { documento: "factura" | "guia"; id: string }) => api.post<RespuestaRechazoIa>("/ia/explicar-rechazo", b),
+  // A la IA solo va la pregunta; vuelve qué consultar, no la respuesta.
+  pregunta: (pregunta: string) => api.post<RespuestaPreguntaIa>("/ia/pregunta", { pregunta }),
   // El servidor oculta correos, teléfonos y números de documento antes de enviar el mensaje a la IA.
   redactarCotizacion: (b: { mensaje: string; cotizacionId?: string }) => api.post<RespuestaCotizacionIa>("/ia/redactar-cotizacion", b),
   // Qué hizo la persona con la propuesta: los campos que llenó la IA y lo que finalmente se guardó.

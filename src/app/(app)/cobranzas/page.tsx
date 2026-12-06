@@ -10,13 +10,11 @@ import { useData } from "@/lib/store";
 import { apiCobranzas, fileToBase64, downloadBase64, type CamposIa, type LecturaIa } from "@/lib/api";
 import { mismoValor, registrarResultadoIa } from "@/lib/ia";
 import { dinero, fecha, diasRestantes, hoyPeru, ordenComprobantes } from "@/lib/format";
-import { r2, totalDe, detraccionDe, aDepositarSoles, responsableSegunCobro, responsableDe, etiquetaResponsable, detraccionDepositada, notasCreditoPorFactura, notasDe, creditoDe, anuladaPorNc, saldoDe, docDe, cobradoDe, pendienteDe, type Responsable, type NotasPorFactura } from "@/lib/detraccion";
+import { r2, totalDe, detraccionDe, aDepositarSoles, responsableSegunCobro, responsableDe, etiquetaResponsable, detraccionDepositada, notasCreditoPorFactura, notasDe, creditoDe, anuladaPorNc, saldoDe, docDe, cobradoDe, pendienteDe, venceDe, type Responsable, type NotasPorFactura } from "@/lib/detraccion";
 import type { Factura } from "@/lib/types";
 
 type EstadoCobro = "Pagada" | "Vencida" | "Por vencer" | "Vigente";
 type Vista = "pendientes" | "pagadas" | "anuladas";
-// Vence en la fecha de vencimiento (crédito) o, si es al contado, en la fecha de emisión.
-const venceDe = (f: Factura) => String(f.fechaVencimiento || f.fecha).slice(0, 10);
 
 function estadoCobro(f: Factura): EstadoCobro {
   if (f.pagada) return "Pagada";
