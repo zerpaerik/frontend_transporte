@@ -125,6 +125,8 @@ export interface Viaje {
   moneda?: "PEN" | "USD"; // moneda de la tarifa
   clienteRuc?: string;
   clienteDireccion?: string;
+  comisionChofer?: number; // bono del conductor según el tarifario (0 si el destino no está en él)
+  comisionPagada?: boolean;
 }
 
 export type EstadoFactura = "Emitida" | "Aceptada" | "Pagada" | "Anulada";

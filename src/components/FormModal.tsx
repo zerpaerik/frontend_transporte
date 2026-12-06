@@ -3,11 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Search } from "lucide-react";
 
-export type Field =
+// Aviso bajo un campo (p. ej. "no está en el tarifario"); con `valor`, un botón lo aplica al campo.
+export interface AyudaCampo { texto: string; valor?: string; accion?: string }
+
+export type Field = (
   | { name: string; label: string; type: "text" | "date"; required?: boolean; placeholder?: string; full?: boolean; default?: string }
   | { name: string; label: string; type: "number"; required?: boolean; placeholder?: string; step?: number; full?: boolean; default?: number }
   | { name: string; label: string; type: "select"; options: string[]; required?: boolean; full?: boolean; default?: string }
-  | { name: string; label: string; type: "combo"; options: string[]; required?: boolean; full?: boolean; default?: string; placeholder?: string };
+  | { name: string; label: string; type: "combo"; options: string[]; required?: boolean; full?: boolean; default?: string; placeholder?: string }
+) & { ayuda?: AyudaCampo };
 
 export type FormValues = Record<string, string | number>;
 
@@ -184,6 +188,16 @@ export function FormModal({
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
                   />
                 )}
+                {f.ayuda ? (
+                  <p className="mt-1 text-xs text-amber-700">
+                    {f.ayuda.texto}
+                    {f.ayuda.valor !== undefined ? (
+                      <button type="button" onClick={() => set(f.name, f.ayuda!.valor!)} className="ml-1.5 font-semibold underline hover:text-amber-900">
+                        {f.ayuda.accion || "Usar"}
+                      </button>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
             ))}
           </div>

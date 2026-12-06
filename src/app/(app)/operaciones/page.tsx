@@ -13,6 +13,7 @@ import { useData } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { apiTipos, apiClientes, apiPuertos, apiComisiones } from "@/lib/api";
 import { fecha, diasRestantes, soles, dinero, DEVOLUCION_POR_CONFIRMAR, devolucionPendiente } from "@/lib/format";
+import { revisarDestino } from "@/lib/destinos";
 import type { EstadoViaje, Viaje } from "@/lib/types";
 
 // Opción del select de carreta para escribir una placa alquilada (fuera de la flota).
@@ -132,6 +133,7 @@ export default function OperacionesPage() {
   const [clientes, setClientes] = useState<string[]>([]);
   const [puertos, setPuertos] = useState<string[]>([]);
   const [distritos, setDistritos] = useState<string[]>([]);
+  const [revisarDestinos, setRevisarDestinos] = useState(false);
 
   function cargarCatalogos() {
     apiTipos.list().then((ts) => { if (ts.length) setTipos(ts.map((t) => t.nombre)); }).catch(() => {});
@@ -153,6 +155,15 @@ export default function OperacionesPage() {
   const puertoOpts = ["", ...puertos];
   const distritoOpts = distritos.length ? ["", ...distritos] : [""];
 
+  // Viajes cuyo destino no está en el tarifario: su bono queda en 0 (suele pasar con viajes que
+  // vienen de una cotización o con destinos escritos distinto). Se sugiere la tarifa más parecida.
+  const fueraDeTarifario = distritos.length
+    ? viajes
+        .filter((v) => v.destino && v.estado !== "Cancelado" && !v.comisionPagada)
+        .map((v) => ({ v, ...revisarDestino(v.destino, distritos) }))
+        .filter((x) => !x.enTarifario)
+    : [];
+
   // Campos del viaje. En "carga suelta", origen y punto de devolución pasan a texto libre.
   const buildFields = (vals: Record<string, string>, v?: any): Field[] => {
     const suelta = String(vals.operacion || "").toLowerCase().includes("suelta");
@@ -173,6 +184,15 @@ export default function OperacionesPage() {
     const conductorExternoGuardado = !!conductorGuardado && !conductoresReg.includes(conductorGuardado);
     // Incluye el valor guardado en las opciones para que al EDITAR no se pierda (si no está en el catálogo).
     const opt = (arr: string[], cur: string) => (cur && !arr.includes(cur) ? [cur, ...arr] : arr);
+    // Destino fuera del tarifario: el bono quedaría en 0; se sugiere la tarifa más parecida.
+    const revision = distritos.length && vals.destino ? revisarDestino(String(vals.destino), distritos) : null;
+    const ayudaDestino = revision && !revision.enTarifario
+      ? {
+          texto: `No está en el tarifario: el bono del conductor quedaría en 0.${revision.sugerencia ? ` ¿Es ${revision.sugerencia}?` : ""}`,
+          valor: revision.sugerencia ?? undefined,
+          accion: revision.sugerencia ? `Usar ${revision.sugerencia}` : undefined,
+        }
+      : undefined;
     return [
       // Un viaje creado desde una cotización llega sin placa: se ofrece la opción vacía para obligar a elegirla.
       { name: "placaTracto", label: "Placa tracto", type: "select", options: [...(v && !tractoGuardado ? [""] : []), ...tractosFlota, ALQ_TRACTO], required: true, default: tractoExternoGuardado ? ALQ_TRACTO : tractoGuardado },
@@ -210,7 +230,7 @@ export default function OperacionesPage() {
       suelta
         ? { name: "origen", label: "Origen (texto libre)", type: "text", placeholder: "Escribe el origen", default: g("origen") }
         : { name: "origen", label: expo ? "Puerto de recojo" : "Origen (puerto)", type: "select", options: opt(puertoOpts, g("origen")), default: g("origen") },
-      { name: "destino", label: "Destino (distrito)", type: "select", options: opt(distritoOpts, g("destino")), default: g("destino") },
+      { name: "destino", label: "Destino (distrito)", type: "select", options: opt(distritoOpts, g("destino")), default: g("destino"), ayuda: ayudaDestino },
       suelta
         ? { name: "devolucion", label: "Punto de devolución (texto libre)", type: "text", placeholder: "Escribe el punto de devolución", default: g("devolucion") }
         : { name: "devolucion", label: expo ? "Puerto de ingreso" : "Punto de devolución", type: "select", options: opt(["", DEVOLUCION_POR_CONFIRMAR, ...puertos], g("devolucion")), default: g("devolucion") },
@@ -286,6 +306,16 @@ export default function OperacionesPage() {
         </div>
       ) : null}
 
+      {fueraDeTarifario.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 ring-1 ring-inset ring-amber-200">
+          <TriangleAlert size={14} className="shrink-0" />
+          <span>
+            {fueraDeTarifario.length === 1 ? "1 viaje tiene" : `${fueraDeTarifario.length} viajes tienen`} un destino que no está en el tarifario: el bono del conductor queda en 0.
+          </span>
+          <button onClick={() => setRevisarDestinos(true)} className="font-semibold underline hover:text-amber-900">Revisar</button>
+        </div>
+      ) : null}
+
       <DataTable
         title="Operaciones y despachos"
         exportName="operaciones-despachos"
@@ -337,6 +367,39 @@ export default function OperacionesPage() {
         onSubmit={guardarTipo}
         onClose={() => setTipoOpen(false)}
       />
+
+      {revisarDestinos ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-6" onClick={() => setRevisarDestinos(false)}>
+          <div className="mt-8 w-full max-w-2xl rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="border-b border-slate-200 px-6 py-4">
+              <h2 className="text-lg font-bold text-slate-900">Destinos fuera del tarifario</h2>
+              <p className="mt-0.5 text-sm text-slate-500">Al corregir el destino se recalcula el bono del conductor (si aún no se pagó).</p>
+            </div>
+            <div className="max-h-[60vh] space-y-2 overflow-y-auto px-6 py-4">
+              {fueraDeTarifario.length === 0 ? <p className="py-6 text-center text-sm text-slate-400">Todos los destinos están en el tarifario.</p> : null}
+              {fueraDeTarifario.map(({ v, sugerencia }) => (
+                <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                  <span className="font-semibold text-brand-700">{(v as any).codigo || v.contenedor}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-500" title={v.conductor}>{v.conductor || "Sin conductor"}</span>
+                  <span className="text-slate-700">“{v.destino}”</span>
+                  {sugerencia ? (
+                    <button onClick={() => updateViaje(v.id, { destino: sugerencia })} className="rounded-md bg-brand-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-600">
+                      Usar {sugerencia}
+                    </button>
+                  ) : (
+                    <button onClick={() => { setRevisarDestinos(false); setEditViaje(v); }} className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-600">
+                      Sin sugerencia · Editar viaje
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end border-t border-slate-200 px-6 py-3">
+              <button onClick={() => setRevisarDestinos(false)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cerrar</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {ticketViaje ? <TicketViaje viaje={ticketViaje} empresa={user?.sede ? { nombre: user.sede.nombre, ruc: user.sede.ruc, codigo: user.sede.codigo } : undefined} onClose={() => setTicketViaje(null)} /> : null}
       {detalle ? <DetalleViaje viaje={detalle} onClose={() => setDetalle(null)} /> : null}
