@@ -94,6 +94,7 @@ const filters: Filter<Viaje>[] = [
   { key: "operacion", label: "Operación", value: (v) => v.operacion },
   { key: "estado", label: "Estado", value: (v) => v.estado },
   { key: "cliente", label: "Cliente", value: (v) => v.cliente },
+  { key: "facturado", label: "Facturado", value: (v) => (v.factura ? "Facturado" : "No facturado"), options: ["Facturado", "No facturado"] },
 ];
 
 function AccionesViaje({ v, onTicket, onGre, onEdit, onDelete }: { v: Viaje; onTicket: (v: Viaje) => void; onGre: (v: Viaje) => void; onEdit: (v: Viaje) => void; onDelete: (v: Viaje) => void }) {
